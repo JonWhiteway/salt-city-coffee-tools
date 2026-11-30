@@ -408,10 +408,10 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const CD_ROLES = ["gm","location_manager","production_manager","bookkeeper","coo","ceo","cbo"];
 const FULL = ["coo","ceo","cbo","production_manager"];
 const LEVELS=[
-  {v:1,name:"Not yet",desc:"Rarely seen; needs training"},
-  {v:2,name:"Developing",desc:"Sometimes, or with reminders"},
-  {v:3,name:"Meets standard",desc:"Consistently, no reminders"},
-  {v:4,name:"Exceptional",desc:"Models it and helps others do it"}
+  {v:1,name:"Comprehension",desc:"Can explain the why; not yet shown on the floor. Needs a real example in the note."},
+  {v:2,name:"Demonstration",desc:"Has done it, with support or once"},
+  {v:3,name:"Consistency",desc:"Does it repeatedly under real conditions. This is Met."},
+  {v:4,name:"Multiplication",desc:"Does it and teaches it. Needs a real example in the note."}
 ];
 const PILLARS=[
   {key:"lead",name:"Leadership",short:"L",q:"Can I inspire exceptional performance?",items:[
@@ -521,7 +521,7 @@ function buildForm(){
         <div class="t" id="bt-${i.k}">${i.t}</div><div class="d">${i.d}</div>
         <div class="levels" role="group" aria-labelledby="bt-${i.k}">${LEVELS.map(l=>`<button type="button" data-k="${i.k}" data-v="${l.v}" aria-pressed="false"><span class="n">${l.v}</span>${l.name}</button>`).join("")}</div>
       </div>`).join("")}
-      <div class="notefield field"><label class="lbl" for="note-${p.key}">${p.name} notes (optional)</label><textarea id="note-${p.key}" placeholder="What did you see? What should they work on?"></textarea></div>
+      <div class="notefield field"><label class="lbl" for="note-${p.key}">${p.name} notes <span id="noteh-${p.key}">(optional)</span></label><textarea id="note-${p.key}" placeholder="What did you see? What should they work on?"></textarea></div>
     </section>`).join("");
   /* end-of-2026 checks + Barista refresh live on the Command Deck only (Jon, Nov 12); saves carry the last checks forward */
   if(false)$("checks").innerHTML=CHECKS.map(c=>`<div class="check"><label for="ck-${c.k}"><b style="font-weight:600">${c.t}</b><br><span class="muted" style="font-size:13px">${c.d}</span></label><span class="switch"><input type="checkbox" id="ck-${c.k}" data-ck="${c.k}"><span></span></span></div>`).join("");
@@ -543,6 +543,7 @@ function paintForm(){
   document.querySelectorAll("#pillars button[data-k]").forEach(b=>b.setAttribute("aria-pressed",String(form.ratings[b.dataset.k]===+b.dataset.v)));
   PILLARS.forEach(p=>{const t=$("note-"+p.key);if(t.value!==(form.notes[p.key]||""))t.value=form.notes[p.key]||""});
   $("progress").textContent=`${ALLK.filter(k=>form.ratings[k]).length} of 9 rated`;
+  const need=noteNeeded();PILLARS.forEach(p=>{const h=$("noteh-"+p.key);if(h){h.textContent=need.has(p.key)?"(required: give one real example for the 1 or 4)":"(optional)";h.style.color=need.has(p.key)?"#B23A2E":""}});
   const p=roster.find(r=>r.staff_id===form.staffId), last=form.staffId?(assess[form.staffId]||[])[0]:null;
   $("save").textContent=last?"Save update":"Save assessment"; $("save").disabled=saving||!form.staffId;
   $("prev").innerHTML=!p?"":last?`<span class="pill ${STATUS_CLS[status(p.staff_id)]}">${STATUS_LBL[status(p.staff_id)]}</span> Last saved ${when(last.assessed_at)} by ${esc(names[last.assessed_by]||"—")}. Their answers are filled in; change what's different and save. Each save is kept as history.`:`${esc(p.job)} · not assessed yet.`;
@@ -604,11 +605,15 @@ function selectPerson(id){
 }
 
 /* ---------- save ---------- */
+// A 1 or a 4 needs a note with one real example (notes are per pillar).
+function noteNeeded(){const need=new Set();PILLARS.forEach(p=>p.items.forEach(i=>{const v=form.ratings[i.k];if(v===1||v===4)need.add(p.key)}));return need}
 async function save(){
   if(!me)return toast("Choose your name first."),$("assessor").focus();
   if(!form.staffId)return toast("Choose a team member."),$("person").focus();
   const missing=ALLK.filter(k=>!form.ratings[k]);
   if(missing.length){missing.forEach(k=>$("beh-"+k).classList.add("missing"));$("beh-"+missing[0]).scrollIntoView({behavior:"smooth",block:"center"});return toast(`Rate all 9 behaviors (${missing.length} left).`)}
+  const noNote=[...noteNeeded()].filter(k=>(form.notes[k]||"").trim().length<10);
+  if(noNote.length){const pl=PILLARS.find(x=>x.key===noNote[0]);$("note-"+noNote[0]).scrollIntoView({behavior:"smooth",block:"center"});$("note-"+noNote[0]).focus();return toast(`A 1 or 4 needs one real example: add a ${pl.name} note.`)}
   saving=true; paintForm();
   const p=roster.find(r=>r.staff_id===form.staffId);
   let error=null;

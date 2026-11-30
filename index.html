@@ -1609,6 +1609,7 @@ body::before{display:none !important;}
       <li class="sa-nav-pm" style="display:none;"><a class="nav-item nav-link" href="staff-admin.html"><span class="nav-dot"></span>Staff &amp; Locations <span class="nav-ext">↗</span></a></li>
       <li class="sa-nav-pm" style="display:none;"><a class="nav-item nav-link" href="picking.html"><span class="nav-dot"></span>Warehouse Picking <span class="nav-ext">↗</span></a></li>
       <li class="sa-nav-pm" style="display:none;"><a class="nav-item nav-link" href="ordering.html"><span class="nav-dot"></span>Cafe &amp; Bakery Ordering <span class="nav-ext">↗</span></a></li>
+      <li class="ftw-nav" style="display:none;"><a class="nav-item nav-link" href="focus.html" title="Your Big 3, rocks and action items, the Thriving Cafes scoreboard and the Playbook"><span class="nav-dot"></span>Focus to Win <span class="nav-ext">↗</span></a></li>
       <li class="hiring-nav hiring-nav-side" style="display:none;"><a class="nav-item nav-link" href="hiring.html" title="Applicants from saltcitycoffee.com/pages/careers"><span class="nav-dot"></span>Hiring <span class="nav-ext">↗</span></a></li>
     </ul>
 
@@ -1629,6 +1630,7 @@ body::before{display:none !important;}
       <div class="nav-group-label">Team</div>
       <ul class="nav-list">
         <li><button class="nav-item lm-nav" data-lmview="teamdev"><span class="nav-dot"></span>Team Development</button></li>
+        <li class="lm-only-readiness"><a class="nav-item nav-link" href="readiness.html" title="Who's ready for the next role, who's stuck, who's overdue"><span class="nav-dot"></span>Academy Readiness <span class="nav-ext">↗</span></a></li>
         <li><button class="nav-item lm-nav" data-lmview="scheduling"><span class="nav-dot"></span>Scheduling</button></li>
       </ul>
       <div class="nav-group-label">Events</div>
@@ -1680,6 +1682,7 @@ body::before{display:none !important;}
       <li class="exec-only"><button class="nav-item" data-section="lmgm" data-audits="secret_shopper"><span class="nav-dot"></span>Secret Shopper</button></li>
       <li class="exec-only"><button class="nav-item" data-section="academy"><span class="nav-dot"></span>Academy Engagement</button></li>
       <li class="exec-only"><a class="nav-item nav-link" href="benchmarks.html" title="Edit the Academy benchmarks and role rules"><span class="nav-dot"></span>Academy Benchmarks <span class="nav-ext">↗</span></a></li>
+      <li><a class="nav-item nav-link" href="readiness.html" title="Who's ready for the next role, who's stuck, who's overdue for a rating"><span class="nav-dot"></span>Academy Readiness <span class="nav-ext">↗</span></a></li>
       <li><a class="nav-item nav-link" href="hr-cases.html" title="Confidential harassment & discrimination complaints sent to you"><span class="nav-dot"></span>Complaints <span id="hc-nav-count" class="chip critical" style="display:none; margin-left:6px; padding:1px 7px;"></span></a></li>
     </ul>
     </div>
@@ -5316,6 +5319,8 @@ async function initApp(){
   // Staff Admin (PINs, locations, roles) is COO / Production Manager only.
   $$(".sa-nav").forEach(el => el.style.display = myStaff.role === "coo" ? "" : "none");
   $$(".sa-nav-pm").forEach(el => el.style.display = myStaff.role === "production_manager" ? "" : "none");
+  // Focus to Win (Big 3, rocks, Thriving Cafes scoreboard, Playbook): GMs, the Production Manager and execs.
+  $$(".ftw-nav").forEach(el => el.style.display = ["gm","production_manager","coo","ceo","cbo"].includes(myStaff.role) ? "" : "none");
   $$(".hiring-nav").forEach(el => el.style.display = ["gm","location_manager","production_manager","coo","ceo","cbo"].includes(myStaff.role) ? "" : "none");
   // GMs and above get their own Hiring group near the top of the sidebar, with a count of new applicants.
   const hiringLead = ["gm","coo","ceo","cbo"].includes(myStaff.role);
@@ -7484,7 +7489,7 @@ function tdOpenProfile(staffId){
       <dt>Probation</dt><dd>${probEnd ? (probEnd >= t ? `Ends ${lmFmtDate(probEnd)} (in ${tdDays(t, probEnd)} days)` : `Completed ${lmFmtDate(probEnd)}`) : "—"}</dd>
       <dt>Hours here, 60 days</dt><dd>${m.hours_60d ? `${lmNum(m.hours_60d)} hrs over ${m.shifts_60d} shifts · last ${lmFmtDate(m.last_shift)}` : "No shifts here in 60 days"}</dd>
       <dt>Hours on record</dt><dd>${m.lifetime_hours ? `${lmNum(m.lifetime_hours)} hrs · PTO tier ${ptoTier} (${ptoHrs} hrs/yr)` : "None logged"} <span class="muted">· official balances live in Gusto</span></dd>
-      <dt>Academy</dt><dd>Leadership ${lvl("leadership")} · Craft ${lvl("craft")} · Customer Care ${lvl("customer_care")}${acTitle(d, m) ? `<span class="ac-title">${acTitle(d, m)}</span>` : (m.role === "team_member" || !m.role ? `<span class="ac-title none">Not yet Barista 1</span>` : "")}${acPathHtml(d, m, h.probation_days)}</dd>
+      <dt>Academy</dt><dd>Leadership ${lvl("leadership")} · Craft ${lvl("craft")} · Customer Care ${lvl("customer_care")}${acTitle(d, m) ? `<span class="ac-title">${acTitle(d, m)}</span>` : (m.role === "team_member" || !m.role ? `<span class="ac-title none">Not yet Barista 1</span>` : "")}${acPathHtml(d, m, h.probation_days)}<div style="margin-top:4px;"><a href="progress.html?staff=${encodeURIComponent(m.staff_id || m.id || "")}" target="_blank" rel="noopener">Benchmarks &amp; level progress ↗</a></div></dd>
       <dt>Attendance</dt><dd>${active} active points · <span class="chip ${scls}">${standing}</span></dd>
       <dt>Harassment training</dt><dd>${(() => { const s = tdTrainingStatus(m.hire_date, h.harassment_training_on, t);
         const last = h.harassment_training_on ? `Last completed ${lmFmtDate(h.harassment_training_on)}, ${h.harassment_training_on.slice(0,4)}` : "No completion on file";
@@ -10396,10 +10401,10 @@ $("#mb-lm-copy").addEventListener("click", async () => {
    RLS: every Command Deck role reads; LMs write their own cafe; GMs + full access write any cafe.
    ===================================================================== */
 const TA_LEVELS = [
-  { v:1, name:"Not yet", desc:"Rarely seen; needs training" },
-  { v:2, name:"Developing", desc:"Sometimes, or with reminders" },
-  { v:3, name:"Meets standard", desc:"Consistently, no reminders" },
-  { v:4, name:"Exceptional", desc:"Models it and helps others do it" },
+  { v:1, name:"Comprehension", desc:"Can explain the why; not yet shown on the floor. Needs a real example in the note." },
+  { v:2, name:"Demonstration", desc:"Has done it, with support or once" },
+  { v:3, name:"Consistency", desc:"Does it repeatedly under real conditions. This is Met." },
+  { v:4, name:"Multiplication", desc:"Does it and teaches it. Needs a real example in the note." },
 ];
 const TA_PILLARS = [
   { key:"lead", name:"Leadership", short:"L", q:"Can I inspire exceptional performance?", items:[
@@ -10554,7 +10559,7 @@ function taOpenAssess(staffId, locId, name, back){
     ${TA_PILLARS.map(p => `<section class="ta-pillar"><div class="ta-pillar-head"><h4>${p.name}</h4><p>${p.q}</p></div>
       ${p.items.map(i => `<div class="ta-beh" id="ta-beh-${i.k}"><div class="t" id="ta-bt-${i.k}">${i.t}</div><div class="d">${i.d}</div>
         <div class="ta-levels" role="group" aria-labelledby="ta-bt-${i.k}">${TA_LEVELS.map(l => `<button type="button" data-tak="${i.k}" data-v="${l.v}" aria-pressed="false"><span class="n">${l.v}</span>${l.name}</button>`).join("")}</div></div>`).join("")}
-      <div class="ta-note"><label for="ta-note-${p.key}">${p.name} note (optional)</label><textarea id="ta-note-${p.key}" placeholder="What did you see? What should they work on?">${lmEsc(taForm.notes[p.key]||"")}</textarea></div>
+      <div class="ta-note"><label for="ta-note-${p.key}">${p.name} note <span id="ta-noteh-${p.key}">(optional)</span></label><textarea id="ta-note-${p.key}" placeholder="What did you see? What should they work on?">${lmEsc(taForm.notes[p.key]||"")}</textarea></div>
     </section>`).join("")}
     ${growth.length ? `<details class="ta-growth"><summary>Growth benchmarks: Barista 2 &amp; 3 <span class="muted">(optional)</span></summary>
       <div class="muted" style="font-size:12.5px; margin:6px 0 8px;">Rate these once they're solid at Barista 1. A level is met when all 3 in a competency are at 3+.</div>
@@ -10575,7 +10580,12 @@ function taPaint(){
   $$("#lm-modal-card [data-tak]").forEach(b => b.setAttribute("aria-pressed", String(taForm.ratings[b.dataset.tak] === Number(b.dataset.v))));
   const n = TA_KEYS.filter(k => taForm.ratings[k]).length;
   const p = $("#ta-prog"); if(p) p.textContent = `${n} of 9 rated`;
+  const need = taNoteNeeded(taForm.ratings);
+  TA_PILLARS.forEach(pl => { const h = $("#ta-noteh-"+pl.key); if(h){ h.textContent = need.has(pl.key) ? "(required: give one real example for the 1 or 4)" : "(optional)"; h.style.color = need.has(pl.key) ? "var(--critical)" : ""; } });
 }
+// A 1 or a 4 needs a note with one real example. Notes are per pillar here.
+function taPillarOf(key){ const c = String(key).replace(/^B\d-/, "")[0]; return c === "L" ? "lead" : c === "C" ? "craft" : "care"; }
+function taNoteNeeded(ratings){ const need = new Set(); Object.entries(ratings || {}).forEach(([k, v]) => { if(Number(v) === 1 || Number(v) === 4) need.add(taPillarOf(k)); }); return need; }
 async function taSave(){
   const f = taForm; if(!f) return;
   TA_PILLARS.forEach(p => f.notes[p.key] = ($("#ta-note-"+p.key)?.value || "").trim());
@@ -10585,6 +10595,13 @@ async function taSave(){
     missing.forEach(k => $("#ta-beh-"+k)?.classList.add("missing"));
     $("#ta-beh-"+missing[0])?.scrollIntoView({ behavior:"smooth", block:"center" });
     $("#ta-err").textContent = `Rate all 9 (${missing.length} left)`;
+    return;
+  }
+  const needNote = [...taNoteNeeded(f.ratings)].filter(k => (f.notes[k] || "").length < 10);
+  if(needNote.length){
+    const pl = TA_PILLARS.find(x => x.key === needNote[0]);
+    $("#ta-note-"+needNote[0])?.scrollIntoView({ behavior:"smooth", block:"center" }); $("#ta-note-"+needNote[0])?.focus();
+    $("#ta-err").textContent = `A 1 or 4 needs one real example: add a ${pl.name} note`;
     return;
   }
   const btn = $("#ta-save"); btn.disabled = true; btn.textContent = "Saving…"; $("#ta-err").textContent = "";
@@ -10700,7 +10717,7 @@ function taRenderDash(){
   $("#ta-kpis").innerHTML = [
     ["Verified", cnt.verified, `${pct(cnt.verified, n)} of the team · Barista 1`, "good"],
     ["In progress", cnt.progress, `${pct(cnt.progress, n)} · assessed, not done yet`, ""],
-    ["Flagged", cnt.flagged, `${pct(cnt.flagged, n)} · any "Not yet"`, "bad"],
+    ["Flagged", cnt.flagged, `${pct(cnt.flagged, n)} · any rating of 1`, "bad"],
     ["Not assessed", cnt.none, `${pct(cnt.none, n)} · still to do`, ""],
     ["Assessed", na, `${pct(na, n)} of ${n} team member${n === 1 ? "" : "s"}`, ""],
   ].map(([l, v, s, c]) => `<div class="card kpi"><div class="label">${l}</div><div class="value tabular ${c}">${v}</div><div class="delta">${s}</div></div>`).join("");
