@@ -695,7 +695,7 @@ async function loadState() {
     { count: pendingInvoiceCount }
   ] = await Promise.all([
     db.from('locations').select('id, name, type'),
-    db.from('items').select('id, name, unit, vendor, category, warehouse_location, sku, salt_city_item_number, storage_zone, is_perishable'),
+    db.from('items').select('id, name, unit, vendor, category, warehouse_location, sku, salt_city_item_number, storage_zone, is_perishable, active'),
     db.from('invoice_uploads').select('id', { count: 'exact', head: true }).eq('status', 'pending_review')
   ]);
 
@@ -753,7 +753,8 @@ async function loadState() {
       sku: i.sku,
       scItemNumber: i.salt_city_item_number,
       storageZone: i.storage_zone,
-      isPerishable: i.is_perishable
+      isPerishable: i.is_perishable,
+      active: i.active
     })),
     inventory: Object.fromEntries(inventoryRows.map(r => [r.item_id, r.quantity_on_hand])),
     roasteryId: roastery.id,
@@ -792,6 +793,10 @@ async function loadState() {
   };
 }
 
+// Lists staff pick from skip retired items (active = false). Lookups by id still find them, so old orders show correctly.
+function pickableItems() {
+  return state.items.filter(i => i.active !== false);
+}
 function itemById(id) {
   return state.items.find(i => i.id === id);
 }
@@ -1627,7 +1632,7 @@ function renderAddItemSection(invoiceId) {
   }
 
   const searchResults = addItemSearchQuery.trim()
-    ? state.items.filter(i => i.name.toLowerCase().includes(addItemSearchQuery.trim().toLowerCase())).slice(0, 6)
+    ? pickableItems().filter(i => i.name.toLowerCase().includes(addItemSearchQuery.trim().toLowerCase())).slice(0, 6)
     : [];
   const selectedItem = addItemSelectedId ? itemById(addItemSelectedId) : null;
 
@@ -1725,7 +1730,7 @@ function renderInvoiceLineItem(li, readOnly) {
 
   if (editing) {
     const searchResults = lineEditSearchQuery.trim()
-      ? state.items.filter(i => i.name.toLowerCase().includes(lineEditSearchQuery.trim().toLowerCase())).slice(0, 6)
+      ? pickableItems().filter(i => i.name.toLowerCase().includes(lineEditSearchQuery.trim().toLowerCase())).slice(0, 6)
       : [];
     const selectedItem = lineEditSelectedItemId ? itemById(lineEditSelectedItemId) : (li.matched_item_id ? itemById(li.matched_item_id) : null);
 
@@ -2271,16 +2276,16 @@ function renderInventory() {
   document.getElementById('app-header').innerHTML = `
     <button class="back-btn" onclick="goToWarehouseHome()">&larr; Warehouse Inventory</button>
     <h1>${mode === 'confirm' ? 'Confirm Inventory' : mode === 'add' ? 'Add Inventory' : 'Warehouse inventory'}</h1>
-    <p>${mode === 'confirm' ? 'Update any count that\u2019s changed, then move on' : mode === 'add' ? 'Find the item you just received' : `${state.items.length} item(s) tracked`}</p>
+    <p>${mode === 'confirm' ? 'Update any count that\u2019s changed, then move on' : mode === 'add' ? 'Find the item you just received' : `${pickableItems().length} item(s) tracked`}</p>
   `;
 
   const main = document.getElementById('app-main');
-  const categories = ['All', ...new Set(state.items.map(i => i.category || 'Other'))];
-  const allCategories = [...new Set(state.items.map(i => i.category).filter(Boolean))].sort();
+  const categories = ['All', ...new Set(pickableItems().map(i => i.category || 'Other'))];
+  const allCategories = [...new Set(pickableItems().map(i => i.category).filter(Boolean))].sort();
   const zoneFilterOptions = ['All', 'Unassigned', 'Warehouse', 'Roasting', 'Bakery', 'Production'];
   let visibleItems = invCategory === 'All'
-    ? state.items
-    : state.items.filter(i => (i.category || 'Other') === invCategory);
+    ? pickableItems()
+    : pickableItems().filter(i => (i.category || 'Other') === invCategory);
   if (invZoneFilter === 'Unassigned') {
     visibleItems = visibleItems.filter(i => !i.storageZone);
   } else if (invZoneFilter !== 'All') {
@@ -2622,7 +2627,8 @@ async function refreshCurrentView() {
 
 function startAutoRefresh() {
   if (autoRefreshTimer) clearInterval(autoRefreshTimer);
-  autoRefreshTimer = setInterval(refreshCurrentView, 6000);
+  // Warehouse queue: new cafe orders land any time, so check every 10 seconds (skipped while the tab is hidden).
+  autoRefreshTimer = setInterval(() => { if (!document.hidden) refreshCurrentView(); }, 10000);
 }
 
 function renderLoginScreen(errorMsg) {
@@ -2773,11 +2779,11 @@ async function bootstrapAfterAuth() {
     return;
   }
 
-  if (staffRow.role !== 'production_manager' && staffRow.role !== 'coo') {
+  if (!['production_manager', 'coo', 'ceo', 'cbo'].includes(staffRow.role)) {
     document.getElementById('app-header').innerHTML = `<h1>Salt City Coffee</h1>`;
     document.getElementById('app-main').innerHTML = `
       <div class="login-wrap">
-        <p>This app is for Production Manager and COO accounts.</p>
+        <p>This app is for the Production Manager and the C-suite (COO, CEO, CBO).</p>
         <p class="sub">Location managers and GMs place orders in the ordering app instead.</p>
         <button onclick="signOut()">Sign out</button>
       </div>
@@ -2827,11 +2833,40 @@ db.auth.onAuthStateChange((event, session) => {
 })();
 </script>
 <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
-    });
-  }
+  (function () {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
+      });
+    }
+    var installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (!installed) return;
+    var SAME_SITE = [location.origin, 'https://salt-city-coffee-tools.netlify.app'];
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      var url;
+      try { url = new URL(a.getAttribute('href'), location.href); } catch (err) { return; }
+      if (SAME_SITE.indexOf(url.origin) === -1) return;
+      if (a.hasAttribute('download')) return;
+      e.preventDefault();
+      location.href = url.pathname + url.search + url.hash;
+    }, true);
+    var isHome = location.pathname === '/' || location.pathname === '/index.html' || location.pathname === '/index';
+    if (!isHome) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = '← Back';
+      b.setAttribute('aria-label', 'Go back');
+      b.style.cssText = 'position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;' +
+        'background:#244A71;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;' +
+        'box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer;';
+      b.onclick = function () { if (history.length > 1) history.back(); else location.href = '/'; };
+      document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(b); });
+      if (document.readyState !== 'loading') document.body.appendChild(b);
+    }
+  })();
 </script>
 </body>
 </html>

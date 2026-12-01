@@ -695,13 +695,14 @@ async function bootstrapAfterAuth() {
 
 function startPortalAutoRefresh() {
   if (portalAutoRefreshTimer) clearInterval(portalAutoRefreshTimer);
+  // Wholesale customers watching an order's status: once a minute is enough (skipped while the tab is hidden).
   portalAutoRefreshTimer = setInterval(async () => {
-    if (!currentCustomer) return;
+    if (!currentCustomer || document.hidden) return;
     if (['status', 'orderdetail', 'history'].includes(appScreen)) {
       await loadState();
       render();
     }
-  }, 6000);
+  }, 60000);
 }
 
 db.auth.onAuthStateChange((event, session) => {

@@ -1247,6 +1247,21 @@ code{font-family:var(--font-mono);font-size:.9em;background:rgba(13,27,42,.055);
 .td-1on1.is-wu summary .chip{margin-right:6px;}
 
 /* Mobile Bar tab: request list (left) + desk (right) */
+#sec-mobilebar .mb-calwrap{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 14px; margin:10px 0 14px;}
+.mbc-head{display:flex; align-items:center; gap:10px; margin-bottom:10px;}
+.mbc-head h3{margin:0; flex:1; font-size:18px;}
+.mbc-head button{border:1px solid var(--border); background:var(--bg); border-radius:99px; padding:5px 12px; font-weight:700; cursor:pointer; color:inherit;}
+.mbc-grid{display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px;}
+.mbc-grid .dow{font-size:10.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--ink-3, #6B7A8C); text-align:center;}
+.mbc-day{min-height:86px; border:1px solid var(--border); border-radius:10px; padding:4px; background:var(--bg); display:flex; flex-direction:column; gap:3px; min-width:0;}
+.mbc-day.out{opacity:.45;} .mbc-day.today{border-color:var(--sd-navy,#284A70); box-shadow:inset 0 0 0 1px var(--sd-navy,#284A70);}
+.mbc-day .n{font-size:12px; font-weight:700;}
+.mbc-ev{all:unset; box-sizing:border-box; cursor:pointer; display:block; width:100%; border-left:4px solid #6F9CC4; border-radius:6px; padding:3px 5px; font-size:11.5px; line-height:1.25; background:var(--surface); overflow:hidden; white-space:nowrap; text-overflow:ellipsis;}
+.mbc-ev.new{border-left-color:#B23A2E;} .mbc-ev.contacted{border-left-color:#8A5D00;} .mbc-ev.quoted{border-left-color:#2B5F8F;} .mbc-ev.booked{border-left-color:#2F7A52; background:#DDEFE3;} .mbc-ev.completed,.mbc-ev.lost{border-left-color:#9AA4AF;}
+.mbc-ev.is-cur{outline:2px solid #284A70;}
+.mbc-legend{display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; font-size:12px; color:var(--ink-3,#6B7A8C);}
+.mbc-legend i{display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px;}
+@media (max-width:700px){ .mbc-day{min-height:58px;} .mbc-ev .tx{display:none;} .mbc-ev{min-height:8px; padding:2px;} }
 #sec-mobilebar .mb-hybrid{display:grid; grid-template-columns:minmax(300px, 380px) minmax(0,1fr); gap:20px; align-items:start; margin-top:6px;}
 #sec-mobilebar .mb-side .mb-list{max-height:calc(100vh - 330px); min-height:300px; overflow:auto; padding:2px 4px 4px 2px;}
 #sec-mobilebar .mb-side .mb-row{grid-template-columns:56px 1fr; }
@@ -1924,6 +1939,7 @@ body::before{display:none !important;}
       <!-- ============ MOBILE BAR BOOKINGS (COO / CEO / CBO) ============ -->
       <section class="panel" id="sec-mobilebar">
         <div class="grid kpi-row" id="mb-kpis"></div>
+        <div class="mb-calwrap" id="mb-calwrap"></div>
         <div class="mb-hybrid">
           <div class="mb-side">
             <div class="section-head"><h2>Requests</h2><span class="hint" id="mb-hint">Loading…</span></div>
@@ -4493,8 +4509,8 @@ window.mbDeskOpen = function(id){
   const f = document.getElementById("mb-desk-frame"); if(!f) return;
   if(f.getAttribute("src") === "about:blank"){ mbDeskShow(); }
   else if(f.contentWindow) f.contentWindow.postMessage({ mbOpen: id }, location.origin);
-  document.querySelectorAll("#mb-list .mb-row").forEach(b => b.classList.toggle("is-cur", b.dataset.mbOpen === id));
-  if(window.innerWidth < 1100) f.scrollIntoView({ behavior:"smooth", block:"start" });
+  document.querySelectorAll("#mb-list .mb-row, #mb-calwrap .mbc-ev").forEach(b => b.classList.toggle("is-cur", b.dataset.mbOpen === id));
+  if(window.innerWidth < 1100 || document.activeElement?.closest?.("#mb-calwrap")) f.scrollIntoView({ behavior:"smooth", block:"start" });
 };
 window.addEventListener("message", e => {
   if(e.origin !== location.origin || !e.data) return;
@@ -4841,6 +4857,7 @@ $("#lmgm-pin-pad").addEventListener("click", (e) => {
 });
 
 $("#global-sign-out-btn").addEventListener("click", async () => {
+  try{ sessionStorage.removeItem("cd_focus_landed"); }catch(e){}
   await sb.auth.signOut();
   location.reload();
 });
@@ -4899,6 +4916,7 @@ $("#tm-email-form").addEventListener("submit", async (e) => {
   msg.className = "tm-email-msg ok";
 });
 $("#tm-nomatch-retry").addEventListener("click", async () => {
+  try{ sessionStorage.removeItem("cd_focus_landed"); }catch(e){}
   await sb.auth.signOut();
   $("#lmgm-login-step-nomatch").hidden = true;
   $("#lmgm-login-step-pick").hidden = false;
@@ -5301,6 +5319,18 @@ async function initApp(){
     return;
   }
   myStaff = staffRow;
+  // Land on Focus to Win first: GMs, the Production Manager and execs, once per app/browser session,
+  // and only on a plain visit to the home page (deep links like /?view=… or #section are left alone).
+  // Coming back from Focus ("← Command Deck") shows the Command Deck as usual.
+  try {
+    const FTW_LANDING = ["gm","production_manager","coo","ceo","cbo"];
+    const plainHome = !location.search && !location.hash && /^\/(index(\.html)?)?$/.test(location.pathname);
+    if(FTW_LANDING.includes(myStaff.role) && plainHome && sessionStorage.getItem("cd_focus_landed") !== user.id){
+      sessionStorage.setItem("cd_focus_landed", user.id);
+      location.replace("/focus.html");
+      return;
+    }
+  } catch(e){}
 
   $("#lmgm-app-title").textContent = `${myStaff.name} — ${ROLE_LABEL[myStaff.role]||myStaff.role}`;
 
@@ -10265,6 +10295,7 @@ function mbRender(){
   // open requests: soonest event first; everything else newest request first
   rows = rows.sort((a, b) => (mbFilter === "open" || mbFilter === "booked") ? String(a.event_date).localeCompare(String(b.event_date)) : String(b.created_at).localeCompare(String(a.created_at)));
   $("#mb-hint").textContent = `${rows.length} shown · tap one to open it in the desk`;
+  mbCalRender();
   $("#mb-list").innerHTML = rows.length ? rows.map(r => {
     const d = new Date(r.event_date + "T12:00:00Z"), st = MB_STATUS[r.status] || [r.status, "neutral"];
     const past = r.event_date < t;
@@ -10275,6 +10306,40 @@ function mbRender(){
       <div class="right"><span class="chip ${st[1]}">${st[0]}</span><span class="ago">${r.quote_amount != null ? mbMoney(r.quote_amount) + " · " : ""}sent ${mbAgo(r.created_at)}</span></div>
     </button>`; }).join("")
     : `<div class="empty-note">${mbRows.length ? "Nothing matches this filter." : "No booking requests yet. Share the form link below."}</div>`;
+}
+// Month calendar of every event (not spam). Tap an event to open it in the desk below.
+let mbCalMonth = null;
+function mbCalRender(){
+  const wrap = $("#mb-calwrap"); if(!wrap) return;
+  const t = lmToday();
+  if(!mbCalMonth) mbCalMonth = t.slice(0, 7);
+  const y = +mbCalMonth.slice(0, 4), m = +mbCalMonth.slice(5, 7) - 1;
+  const first = new Date(Date.UTC(y, m, 1)), start = new Date(Date.UTC(y, m, 1 - first.getUTCDay()));
+  const byDay = {};
+  mbRows.filter(r => r.status !== "spam" && r.event_date).forEach(r => (byDay[r.event_date] = byDay[r.event_date] || []).push(r));
+  Object.values(byDay).forEach(a => a.sort((p, q) => String(p.service_start || "").localeCompare(String(q.service_start || ""))));
+  const iso = d => d.toISOString().slice(0, 10);
+  const tm = v => { if(!v) return ""; const [h, mm] = v.split(":").map(Number); return `${((h + 11) % 12) + 1}${mm ? ":" + String(mm).padStart(2, "0") : ""}${h < 12 ? "a" : "p"}`; };
+  let cells = "";
+  for(let i = 0; i < 42; i++){
+    const d = new Date(start.getTime() + i * 864e5), k = iso(d);
+    if(i === 35 && d.getUTCMonth() !== m) break;
+    cells += `<div class="mbc-day${d.getUTCMonth() !== m ? " out" : ""}${k === t ? " today" : ""}"><span class="n">${d.getUTCDate()}</span>${(byDay[k] || []).map(r => {
+      const label = `${tm(r.service_start)} ${r.company || r.name}`.trim(), st = MB_STATUS[r.status] || [r.status];
+      return `<button type="button" class="mbc-ev ${r.status} ${r.id === window.mbDeskCur ? "is-cur" : ""}" data-mb-open="${r.id}" title="${lmEsc(label + " · " + st[0] + " · " + (r.headcount || "") + " guests")}"><span class="tx">${lmEsc(label)}</span></button>`;
+    }).join("")}</div>`;
+  }
+  const n = mbRows.filter(r => r.status !== "spam" && String(r.event_date).slice(0, 7) === mbCalMonth).length;
+  wrap.innerHTML = `<div class="mbc-head"><button type="button" data-mbc="-1" aria-label="Previous month">‹</button>
+      <h3>${first.toLocaleDateString("en-US", { month:"long", year:"numeric", timeZone:"UTC" })} <span class="hint" style="font-size:13px;">${n} event${n === 1 ? "" : "s"}</span></h3>
+      ${mbCalMonth !== t.slice(0, 7) ? `<button type="button" data-mbc="0">Today</button>` : ""}<button type="button" data-mbc="1" aria-label="Next month">›</button></div>
+    <div class="mbc-grid">${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(x => `<div class="dow">${x}</div>`).join("")}${cells}</div>
+    <div class="mbc-legend">${[["new","#B23A2E"],["contacted","#8A5D00"],["quoted","#2B5F8F"],["booked","#2F7A52"],["completed","#9AA4AF"]].map(([k, c]) => `<span><i style="background:${c}"></i>${(MB_STATUS[k] || [k])[0]}</span>`).join("")}</div>`;
+  $$("[data-mbc]", wrap).forEach(b => b.addEventListener("click", () => {
+    const dd = +b.dataset.mbc;
+    if(!dd) mbCalMonth = t.slice(0, 7); else { const x = new Date(Date.UTC(y, m + dd, 1)); mbCalMonth = x.toISOString().slice(0, 7); }
+    mbCalRender();
+  }));
 }
 function mbOpen(id){
   const r = mbRows.find(x => x.id === id); if(!r) return;
@@ -10796,9 +10861,38 @@ document.querySelectorAll('.nav-item[data-section="teamassess"]').forEach(btn =>
 })();
 </script>
 <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
-    });
-  }
+  (function () {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
+      });
+    }
+    var installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (!installed) return;
+    var SAME_SITE = [location.origin, 'https://salt-city-coffee-tools.netlify.app'];
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      var url;
+      try { url = new URL(a.getAttribute('href'), location.href); } catch (err) { return; }
+      if (SAME_SITE.indexOf(url.origin) === -1) return;
+      if (a.hasAttribute('download')) return;
+      e.preventDefault();
+      location.href = url.pathname + url.search + url.hash;
+    }, true);
+    var isHome = location.pathname === '/' || location.pathname === '/index.html' || location.pathname === '/index';
+    if (!isHome) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = '← Back';
+      b.setAttribute('aria-label', 'Go back');
+      b.style.cssText = 'position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;' +
+        'background:#244A71;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;' +
+        'box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer;';
+      b.onclick = function () { if (history.length > 1) history.back(); else location.href = '/'; };
+      document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(b); });
+      if (document.readyState !== 'loading') document.body.appendChild(b);
+    }
+  })();
 </script>

@@ -299,7 +299,7 @@ const toast = m => { const t = $('#toast'); t.textContent = m; t.style.display =
 const ST = { not_started: 'Not started', green: 'On track', yellow: 'At risk', red: 'Off track', done: 'Done' };
 const ST_ORDER = ['not_started', 'green', 'yellow', 'red', 'done'];
 const ROCK = { on: 'On track', off: 'Off track', done: 'Done' };
-const ROLE_NAME = { ceo: 'CEO', coo: 'COO', cbo: 'Chief Brand Officer', gm: 'General Manager', production_manager: 'Production Manager' };
+const ROLE_NAME = { ceo: 'CEO', coo: 'COO', cbo: 'Chief Brand Officer', gm: 'General Manager', production_manager: 'Production Manager', location_manager: 'Location Manager', bookkeeper: 'Bookkeeper' };
 
 const pad = n => String(n).padStart(2, '0');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -351,11 +351,27 @@ async function loadWeek(){
   S.rocks = r.data || [];
   const cutoff = Date.now() - 7 * 864e5;
   S.items = (a.data || []).filter(i => i.status !== 'done' || (i.completed_at && Date.parse(i.completed_at) > cutoff));
+  await loadMeetings(S.items);
 }
 async function loadTeam(){
-  const [t, r] = await Promise.all([sb.rpc('ftw_team_week', { p_week: S.week }), sb.from('focus_rocks').select('*').eq('quarter', quarterOf(S.week)).order('sort')]);
-  S.team = t.data || []; S.teamRocks = r.data || [];
+  const [t, r, a] = await Promise.all([sb.rpc('ftw_team_week', { p_week: S.week }), sb.from('focus_rocks').select('*').eq('quarter', quarterOf(S.week)).order('sort'),
+    sb.from('core_team_action_items').select('*').neq('status', 'done').order('due_date', { ascending: true, nullsFirst: false }).order('created_at')]);
+  S.team = t.data || []; S.teamRocks = r.data || []; S.teamItems = a.data || [];
+  await loadMeetings(S.teamItems);
+  // Core Team members with open items who aren't on the leadership list (e.g. an LM or the bookkeeper)
+  const known = new Set(S.team.map(p => p.staff_id));
+  const others = [...new Set(S.teamItems.map(i => i.owner_staff_id).filter(id => id && !known.has(id)))];
+  S.otherOwners = others.length ? ((await sb.from('staff').select('id,name,role').in('id', others)).data || []) : [];
 }
+// Core Team Sync meeting dates, so items can say which meeting they came from
+async function loadMeetings(items){
+  S.meetings = S.meetings || {};
+  const ids = [...new Set(items.map(i => i.meeting_id).filter(id => id && !(id in S.meetings)))];
+  if (!ids.length) return;
+  const { data } = await sb.from('core_team_meetings').select('id,meeting_date').in('id', ids);
+  (data || []).forEach(m => { S.meetings[m.id] = m.meeting_date; });
+}
+const fromMeeting = i => i.meeting_id ? 'Core Team Sync' + (S.meetings && S.meetings[i.meeting_id] ? ' ' + fmtDay(S.meetings[i.meeting_id]) : '') : '';
 async function loadPlaybook(){
   const [p, v] = await Promise.all([sb.from('org_playbook').select('*').order('sort'), sb.from('org_values').select('*').eq('active', true).order('sort')]);
   S.playbook = p.data || []; S.values = v.data || [];
@@ -401,7 +417,7 @@ function renderWeek(){
     : `<p class="muted sm">No rocks for ${q} yet. Add the 3–5 things you’ll finish this quarter.</p>`;
   const open = S.items.filter(i => i.status !== 'done'), done = S.items.filter(i => i.status === 'done');
   const item = i => `<li class="${i.status === 'done' ? 'done' : ''}"><input type="checkbox" data-act="item" data-id="${i.id}" ${i.status === 'done' ? 'checked' : ''} aria-label="Mark done">
-      <div class="t">${esc(i.text)}<div class="meta">${[i.due_date ? 'Due ' + fmtDay(i.due_date) : '', i.objective_id ? objTitle(i.objective_id) : '', i.meeting_id ? 'From Core Team Sync' : ''].filter(Boolean).join(' · ')}</div></div></li>`;
+      <div class="t">${esc(i.text)}<div class="meta">${[i.due_date ? 'Due ' + fmtDay(i.due_date) : '', i.objective_id ? objTitle(i.objective_id) : '', fromMeeting(i)].filter(Boolean).join(' · ')}</div></div></li>`;
   return goalBand() + weekBar() + `<div class="cols"><div>
     <section class="panel"><h3>Big 3</h3><p class="sub">The three outcomes that would make this week a win. Your leadership team can see these.</p><div class="big3">${b3}</div></section>
     <section class="panel"><h3>Notes</h3><p class="sub">Private to you.</p><textarea id="notes" rows="6" placeholder="Anything to remember this week">${esc(S.fw.notes)}</textarea></section>
@@ -438,13 +454,17 @@ function renderGoal(){
 }
 function renderTeam(){
   const rocksFor = id => S.teamRocks.filter(r => r.staff_id === id);
+  const itemsFor = id => (S.teamItems || []).filter(i => i.owner_staff_id === id);
+  const itemList = id => { const it = itemsFor(id); return it.length ? `<p class="sm" style="margin:10px 0 4px"><b>Action items</b> <span class="muted">(${it.length} open)</span></p><ul class="list">${it.map(i => `<li><div class="t sm">${esc(i.text)}<div class="meta">${[i.due_date ? 'Due ' + fmtDay(i.due_date) : '', fromMeeting(i)].filter(Boolean).join(' · ')}</div></div></li>`).join('')}</ul>` : ''; };
+  const others = (S.otherOwners || []).map(p => `<div class="person"><h4>${esc(p.name)}</h4><div class="role">${ROLE_NAME[p.role] || p.role}</div>${itemList(p.id)}</div>`).join('');
   return goalBand() + weekBar() + `<div class="team">${S.team.map(p => {
     const b = (p.big3 || []).filter(x => x.text);
     const rk = rocksFor(p.staff_id);
     return `<div class="person"><h4>${esc(p.name)}</h4><div class="role">${ROLE_NAME[p.role] || p.role}</div>
       ${b.length ? `<ol>${b.map(x => `<li class="${x.done ? 'done' : ''}">${esc(x.text)}${x.objective_id ? ` <span class="muted sm">(${esc(objTitle(x.objective_id))})</span>` : ''}</li>`).join('')}</ol>` : '<p class="muted sm" style="margin:0">No Big 3 for this week yet.</p>'}
-      ${rk.length ? `<p class="sm" style="margin:10px 0 4px"><b>Rocks</b></p><ul class="list">${rk.map(r => `<li><div class="t sm">${esc(r.title)}</div><span class="st ${r.status}">${ROCK[r.status]}</span></li>`).join('')}</ul>` : ''}</div>`;
-  }).join('')}</div>`;
+      ${rk.length ? `<p class="sm" style="margin:10px 0 4px"><b>Rocks</b></p><ul class="list">${rk.map(r => `<li><div class="t sm">${esc(r.title)}</div><span class="st ${r.status}">${ROCK[r.status]}</span></li>`).join('')}</ul>` : ''}${itemList(p.staff_id)}</div>`;
+  }).join('')}${others}</div>
+  <p class="muted sm" style="margin-top:12px">Action items come from Core Team Sync and each leader's own list. Owners check them off on their My week tab or in Core Team Sync.</p>`;
 }
 function renderPlaybook(){
   return `<div class="pb">${S.playbook.map(q => `<div class="q"><h3>${esc(q.question)} ${q.is_draft ? '<span class="draft">Draft</span>' : ''}</h3>
@@ -569,11 +589,40 @@ init();
 
 </script>
 <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
-    });
-  }
+  (function () {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
+      });
+    }
+    var installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (!installed) return;
+    var SAME_SITE = [location.origin, 'https://salt-city-coffee-tools.netlify.app'];
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      var url;
+      try { url = new URL(a.getAttribute('href'), location.href); } catch (err) { return; }
+      if (SAME_SITE.indexOf(url.origin) === -1) return;
+      if (a.hasAttribute('download')) return;
+      e.preventDefault();
+      location.href = url.pathname + url.search + url.hash;
+    }, true);
+    var isHome = location.pathname === '/' || location.pathname === '/index.html' || location.pathname === '/index';
+    if (!isHome) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = '← Back';
+      b.setAttribute('aria-label', 'Go back');
+      b.style.cssText = 'position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;' +
+        'background:#244A71;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;' +
+        'box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer;';
+      b.onclick = function () { if (history.length > 1) history.back(); else location.href = '/'; };
+      document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(b); });
+      if (document.readyState !== 'loading') document.body.appendChild(b);
+    }
+  })();
 </script>
 </body>
 </html>

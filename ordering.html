@@ -327,6 +327,11 @@
   }
   .modal-header h2 { font-size: 17px; margin: 0 0 2px; }
   .modal-header p { font-size: 13px; color: var(--ink-soft); margin: 0; }
+  /* seasonal items */
+  .item-info .tag.seasonal-tag { background:#FBEFD2; color:#8A5D00; border-color:#F2A900; }
+  .category-header.season-header { color:#8A5D00; background:#FBEFD2; border-left:4px solid #F2A900; padding:6px 10px; border-radius:6px; }
+  .chip.season-chip:not(.active) { border-color:#F2A900; color:#8A5D00; background:#FBEFD2; }
+  .modal-header .skipped-note { margin-top:6px; font-weight:600; color:#8A5D00; }
   .modal-body {
     padding: 12px 20px;
     overflow-y: auto;
@@ -649,6 +654,7 @@ const EMERGENCY_REASONS = [
 let activeFilterIds = null;     // Set of item ids currently pulled in from reorder/alert, or null
 let activeFilterLabels = [];    // e.g. ['Last week\u2019s order', 'Low stock alert'] — accumulates
 let browseAllOpen = false;      // whether the full catalog is shown alongside an active filter
+let modalSkipped = 0;          // reorder: items from the old order that aren't on the list anymore
 let modalMode = null;         // 'reorder' | 'alert' | null
 let modalItems = [];          // [{ itemId, name, checked, meta }]
 let lowStockThreshold = 25;
@@ -666,11 +672,15 @@ function parFor(item, locationName) {
 }
 
 async function loadState() {
-  const [{ data: allLocations }, { data: items }, { data: parRows }] = await Promise.all([
+  const [{ data: allLocations }, { data: items, error: itemsError }, { data: parRows }, { data: allItemRows }] = await Promise.all([
     db.from('locations').select('id, name, type').in('type', ['cafe', 'mobile', 'bakery', 'production']).order('name'),
-    db.from('items').select('id, name, unit, vendor, category, warehouse_location, sku, salt_city_item_number'),
-    db.from('item_pars').select('location_id, item_id, par_quantity')
+    // What cafés order from the Roastery: active items tagged Cafe, with seasonal items only inside their order window.
+    db.from('cafe_order_items').select('id, name, unit, vendor, category, warehouse_location, sku, salt_city_item_number, tags, season, seasonal, season_ends_on'),
+    db.from('item_pars').select('location_id, item_id, par_quantity'),
+    // The invoice screen still matches against the full items table.
+    db.from('items').select('id, name, unit, vendor, category, warehouse_location, sku, salt_city_item_number')
   ]);
+  if (itemsError) throw itemsError;
 
   // location_manager/gm only see their assigned locations; production_manager/coo see all.
   const locations = (currentStaff.role === 'location_manager' || currentStaff.role === 'gm')
@@ -683,11 +693,13 @@ async function loadState() {
     pars[p.item_id][p.location_id] = p.par_quantity;
   });
 
+  const shapeItem = i => ({
+    id: i.id, name: i.name, unit: i.unit, vendor: i.vendor,
+    category: i.category, bin: i.warehouse_location, sku: i.sku, scItemNumber: i.salt_city_item_number
+  });
   state = {
-    items: items.map(i => ({
-      id: i.id, name: i.name, unit: i.unit, vendor: i.vendor,
-      category: i.category, bin: i.warehouse_location, sku: i.sku, scItemNumber: i.salt_city_item_number
-    })),
+    items: (items || []).map(i => ({ ...shapeItem(i), seasonal: !!i.seasonal, season: i.season || null, seasonEndsOn: i.season_ends_on || null })),
+    allItems: (allItemRows || []).map(shapeItem),
     locations,
     locationsByName: Object.fromEntries(locations.map(l => [l.name, l])),
     pars
@@ -771,8 +783,6 @@ function renderOrderScreen() {
   const main = document.getElementById('app-main');
   const totalQty = Object.values(qtys).reduce((a, b) => a + b, 0);
 
-  const categories = ['All', ...new Set(state.items.map(i => i.category || 'Other'))];
-
   const filteredItems = activeFilterIds
     ? state.items.filter(i => activeFilterIds.has(i.id))
     : [];
@@ -790,28 +800,16 @@ function renderOrderScreen() {
       i.name.toLowerCase().includes(q) || (i.sku && i.sku.toLowerCase().includes(q)) || (i.scItemNumber && i.scItemNumber.toLowerCase().includes(q))
     );
   } else {
-    browseItems = selectedCategory === 'All'
-      ? browseSourceItems
-      : browseSourceItems.filter(i => (i.category || 'Other') === selectedCategory);
+    if (!browseChips().includes(selectedCategory)) selectedCategory = 'All';
+    browseItems = filterByChip(browseSourceItems, selectedCategory);
   }
-
-  const groupByCategory = (list) => {
-    const groups = [];
-    list.forEach(item => {
-      const cat = item.category || 'Other';
-      let group = groups.find(g => g.category === cat);
-      if (!group) { group = { category: cat, items: [] }; groups.push(group); }
-      group.items.push(item);
-    });
-    return groups;
-  };
 
   const itemRow = (item) => {
     const par = parFor(item, selectedLocation);
     return `
     <div class="item-row ${qtys[item.id] > 0 ? 'has-qty' : ''}">
       <div class="item-info">
-        <h3>${item.name}${item.vendor && item.vendor !== 'other' ? ` <span class="tag">${item.vendor}</span>` : ''}</h3>
+        <h3>${item.name}${item.vendor && item.vendor !== 'other' ? ` <span class="tag">${item.vendor}</span>` : ''}${seasonalBadge(item)}</h3>
         <p>Par ${par} ${item.unit}${par === 1 ? '' : 's'}</p>
         <div class="on-hand-row">
           <label for="oh-${item.id}">On hand</label>
@@ -882,15 +880,8 @@ function renderOrderScreen() {
         <p style="font-size:13px; color:var(--ink-soft); margin:-8px 0 12px;">${browseItems.length} match${browseItems.length === 1 ? '' : 'es'}</p>
         <div class="item-grid">${browseItems.map(itemRow).join('')}</div>
       ` : `
-        <div class="chip-row">
-          ${categories.map(c => `
-            <button class="chip ${c === selectedCategory ? 'active' : ''}" onclick="onCategoryChange('${c}')">${c}</button>
-          `).join('')}
-        </div>
-        ${groupByCategory(browseItems).map(g => `
-          ${selectedCategory === 'All' ? `<div class="category-header">${g.category}</div>` : ''}
-          <div class="item-grid">${g.items.map(itemRow).join('')}</div>
-        `).join('')}
+        <div class="chip-row">${chipButtons(selectedCategory, 'onCategoryChange')}</div>
+        ${groupsHtml(browseGroups(browseItems, selectedCategory), itemRow)}
       `}
     ` : ''}
     `}
@@ -1042,7 +1033,8 @@ async function orderingAutoRefreshTick() {
 
 function startOrderingAutoRefresh() {
   if (orderingAutoRefreshTimer) clearInterval(orderingAutoRefreshTimer);
-  orderingAutoRefreshTimer = setInterval(orderingAutoRefreshTick, 6000);
+  // Only the invoice screen refreshes (waiting on invoice reading to finish): every 8 seconds, skipped while hidden.
+  orderingAutoRefreshTimer = setInterval(() => { if (!document.hidden) orderingAutoRefreshTick(); }, 8000);
 }
 
 async function renderOrderingInvoiceCard(inv) {
@@ -1088,7 +1080,7 @@ async function renderOrderingInvoiceCard(inv) {
   const isEditingThis = editingOrderingInvoiceVendorId === inv.id || addingItemToOrderingInvoiceId === inv.id;
   const isExpanded = isEditingThis || (orderingInvoiceExpandedState.has(inv.id) ? orderingInvoiceExpandedState.get(inv.id) : defaultExpanded);
 
-  const canDelete = currentStaff.role === 'production_manager' || currentStaff.role === 'coo';
+  const canDelete = ['production_manager', 'coo', 'ceo', 'cbo'].includes(currentStaff.role);
 
   const detailsHtml = `
     <p>Uploaded by ${inv.uploaded_by || 'Unknown'} \u00b7 ${date}</p>
@@ -1133,9 +1125,9 @@ function renderOrderingInvoiceLineItem(li) {
 
   if (editing) {
     const searchResults = orderingLineEditSearchQuery.trim()
-      ? state.items.filter(i => i.name.toLowerCase().includes(orderingLineEditSearchQuery.trim().toLowerCase())).slice(0, 6)
+      ? state.allItems.filter(i => i.name.toLowerCase().includes(orderingLineEditSearchQuery.trim().toLowerCase())).slice(0, 6)
       : [];
-    const selectedItem = orderingLineEditSelectedItemId ? itemByIdOrdering(orderingLineEditSelectedItemId) : (li.matched_item_id ? itemByIdOrdering(li.matched_item_id) : null);
+    const selectedItem = orderingLineEditSelectedItemId ? itemByIdAll(orderingLineEditSelectedItemId) : (li.matched_item_id ? itemByIdAll(li.matched_item_id) : null);
 
     return `
       <div style="padding:10px 0; border-bottom:1px solid var(--line); font-size:13px;">
@@ -1202,9 +1194,9 @@ function renderOrderingAddItemSection(invoiceId) {
   }
 
   const searchResults = orderingAddItemSearchQuery.trim()
-    ? state.items.filter(i => i.name.toLowerCase().includes(orderingAddItemSearchQuery.trim().toLowerCase())).slice(0, 6)
+    ? state.allItems.filter(i => i.name.toLowerCase().includes(orderingAddItemSearchQuery.trim().toLowerCase())).slice(0, 6)
     : [];
-  const selectedItem = orderingAddItemSelectedId ? itemByIdOrdering(orderingAddItemSelectedId) : null;
+  const selectedItem = orderingAddItemSelectedId ? itemByIdAll(orderingAddItemSelectedId) : null;
 
   return `
     <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--line); font-size:13px;">
@@ -1387,7 +1379,7 @@ async function saveOrderingAddItem(invoiceId) {
     return;
   }
 
-  const item = itemByIdOrdering(orderingAddItemSelectedId);
+  const item = itemByIdAll(orderingAddItemSelectedId);
   const { error } = await db.from('invoice_line_items').insert({
     invoice_id: invoiceId,
     raw_text: `${item.name} (added manually)`,
@@ -1471,7 +1463,6 @@ function renderEmergencyOrderScreen() {
   const totalQty = cartItems.reduce((sum, item) => sum + emergencyQtys[item.id], 0);
   const canSubmit = emergencyReason && cartItems.length > 0 && !emergencySubmitting;
 
-  const categories = ['All', ...new Set(state.items.map(i => i.category || 'Other'))];
   const q = emergencySearchQuery.trim().toLowerCase();
   const searching = q.length > 0;
 
@@ -1481,26 +1472,14 @@ function renderEmergencyOrderScreen() {
       i.name.toLowerCase().includes(q) || (i.sku && i.sku.toLowerCase().includes(q)) || (i.scItemNumber && i.scItemNumber.toLowerCase().includes(q))
     );
   } else {
-    browseItems = emergencySelectedCategory === 'All'
-      ? state.items
-      : state.items.filter(i => (i.category || 'Other') === emergencySelectedCategory);
+    if (!browseChips().includes(emergencySelectedCategory)) emergencySelectedCategory = 'All';
+    browseItems = filterByChip(state.items, emergencySelectedCategory);
   }
-
-  const groupByCategory = (list) => {
-    const groups = [];
-    list.forEach(item => {
-      const cat = item.category || 'Other';
-      let group = groups.find(g => g.category === cat);
-      if (!group) { group = { category: cat, items: [] }; groups.push(group); }
-      group.items.push(item);
-    });
-    return groups;
-  };
 
   const itemRow = (item) => `
     <div class="item-row ${emergencyQtys[item.id] > 0 ? 'has-qty' : ''}">
       <div class="item-info">
-        <h3>${item.name}${item.vendor && item.vendor !== 'other' ? ` <span class="tag">${item.vendor}</span>` : ''}</h3>
+        <h3>${item.name}${item.vendor && item.vendor !== 'other' ? ` <span class="tag">${item.vendor}</span>` : ''}${seasonalBadge(item)}</h3>
         <p>${item.unit}</p>
       </div>
       <div class="stepper">
@@ -1546,15 +1525,8 @@ function renderEmergencyOrderScreen() {
       <p style="font-size:13px; color:var(--ink-soft); margin:-8px 0 12px;">${browseItems.length} match${browseItems.length === 1 ? '' : 'es'}</p>
       <div class="item-grid">${browseItems.map(itemRow).join('')}</div>
     ` : `
-      <div class="chip-row">
-        ${categories.map(c => `
-          <button class="chip ${c === emergencySelectedCategory ? 'active' : ''}" onclick="onEmergencyCategoryChange('${c}')">${c}</button>
-        `).join('')}
-      </div>
-      ${groupByCategory(browseItems).map(g => `
-        ${emergencySelectedCategory === 'All' ? `<div class="category-header">${g.category}</div>` : ''}
-        <div class="item-grid">${g.items.map(itemRow).join('')}</div>
-      `).join('')}
+      <div class="chip-row">${chipButtons(emergencySelectedCategory, 'onEmergencyCategoryChange')}</div>
+      ${groupsHtml(browseGroups(browseItems, emergencySelectedCategory), itemRow)}
     `}
     `}
 
@@ -1612,7 +1584,7 @@ function renderEmergencyCartView() {
         ${g.items.map(item => `
           <div class="item-row has-qty">
             <div class="item-info">
-              <h3>${item.name}${item.vendor && item.vendor !== 'other' ? ` <span class="tag">${item.vendor}</span>` : ''}</h3>
+              <h3>${item.name}${item.vendor && item.vendor !== 'other' ? ` <span class="tag">${item.vendor}</span>` : ''}${seasonalBadge(item)}</h3>
               <p>${item.unit}</p>
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
@@ -1783,37 +1755,28 @@ function renderTransferScreen() {
   `;
 }
 
+function onTransferCategoryChange(cat) {
+  transferSelectedCategory = cat;
+  render();
+}
+
 function renderTransferBrowse() {
   const q = transferSearchQuery.trim().toLowerCase();
   const searching = q.length > 0;
-  const categories = ['All', ...new Set(state.items.map(i => i.category || 'Other'))];
-
   let browseItems;
   if (searching) {
     browseItems = state.items.filter(i =>
       i.name.toLowerCase().includes(q) || (i.sku && i.sku.toLowerCase().includes(q)) || (i.scItemNumber && i.scItemNumber.toLowerCase().includes(q))
     );
   } else {
-    browseItems = transferSelectedCategory === 'All'
-      ? state.items
-      : state.items.filter(i => (i.category || 'Other') === transferSelectedCategory);
+    if (!browseChips().includes(transferSelectedCategory)) transferSelectedCategory = 'All';
+    browseItems = filterByChip(state.items, transferSelectedCategory);
   }
-
-  const groupByCategory = (list) => {
-    const groups = [];
-    list.forEach(item => {
-      const cat = item.category || 'Other';
-      let group = groups.find(g => g.category === cat);
-      if (!group) { group = { category: cat, items: [] }; groups.push(group); }
-      group.items.push(item);
-    });
-    return groups;
-  };
 
   const itemRow = (item) => `
     <div class="item-row ${transferQtys[item.id] > 0 ? 'has-qty' : ''}">
       <div class="item-info">
-        <h3>${item.name}${item.vendor && item.vendor !== 'other' ? ` <span class="tag">${item.vendor}</span>` : ''}</h3>
+        <h3>${item.name}${item.vendor && item.vendor !== 'other' ? ` <span class="tag">${item.vendor}</span>` : ''}${seasonalBadge(item)}</h3>
         <p>${item.unit}</p>
       </div>
       <div class="stepper">
@@ -1848,15 +1811,8 @@ function renderTransferBrowse() {
       <p style="font-size:13px; color:var(--ink-soft); margin:-8px 0 12px;">${browseItems.length} match${browseItems.length === 1 ? '' : 'es'}</p>
       <div class="item-grid">${browseItems.map(itemRow).join('')}</div>
     ` : `
-      <div class="chip-row">
-        ${categories.map(c => `
-          <button class="chip ${c === transferSelectedCategory ? 'active' : ''}" onclick="transferSelectedCategory = '${c}'; render();">${c}</button>
-        `).join('')}
-      </div>
-      ${groupByCategory(browseItems).map(g => `
-        ${transferSelectedCategory === 'All' ? `<div class="category-header">${g.category}</div>` : ''}
-        <div class="item-grid">${g.items.map(itemRow).join('')}</div>
-      `).join('')}
+      <div class="chip-row">${chipButtons(transferSelectedCategory, 'onTransferCategoryChange')}</div>
+      ${groupsHtml(browseGroups(browseItems, transferSelectedCategory), itemRow)}
     `}
   `;
 }
@@ -1903,7 +1859,7 @@ function renderTransferCartView() {
         ${g.items.map(item => `
           <div class="item-row has-qty">
             <div class="item-info">
-              <h3>${item.name}${item.vendor && item.vendor !== 'other' ? ` <span class="tag">${item.vendor}</span>` : ''}</h3>
+              <h3>${item.name}${item.vendor && item.vendor !== 'other' ? ` <span class="tag">${item.vendor}</span>` : ''}${seasonalBadge(item)}</h3>
               <p>${item.unit}</p>
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
@@ -2056,7 +2012,7 @@ function renderCartView() {
         ${g.items.map(item => `
           <div class="item-row has-qty">
             <div class="item-info">
-              <h3>${item.name}${item.vendor && item.vendor !== 'other' ? ` <span class="tag">${item.vendor}</span>` : ''}</h3>
+              <h3>${item.name}${item.vendor && item.vendor !== 'other' ? ` <span class="tag">${item.vendor}</span>` : ''}${seasonalBadge(item)}</h3>
               <p>Par ${parFor(item, selectedLocation)} ${item.unit}${parFor(item, selectedLocation) === 1 ? '' : 's'}</p>
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
@@ -2079,6 +2035,67 @@ function renderCartView() {
 function itemByIdOrdering(id) {
   return state.items.find(i => i.id === id);
 }
+// Invoice screen only: any item, including ones not on the café list
+function itemByIdAll(id) {
+  return (state.allItems || []).find(i => i.id === id) || itemByIdOrdering(id);
+}
+
+/* ---------- shared browse helpers (weekly order, emergency, transfer) ----------
+   Chips: All, one chip per open season (e.g. "Winter 2026"), then categories.
+   "All" view: each season's items in their own section on top, then the category groups
+   without them, so no item is listed twice (rows use id="oh-<item id>" inputs). */
+const SEASON_CHIP = 'season:';
+function browseSeasons() {
+  const seen = {};
+  state.items.forEach(i => {
+    if (!i.seasonal || !i.season) return;
+    const s = seen[i.season] || (seen[i.season] = { name: i.season, endsOn: i.seasonEndsOn });
+    if (i.seasonEndsOn && (!s.endsOn || i.seasonEndsOn > s.endsOn)) s.endsOn = i.seasonEndsOn;
+  });
+  return Object.values(seen).sort((a, b) => String(b.endsOn || '').localeCompare(String(a.endsOn || '')));
+}
+function browseChips() {
+  return ['All', ...browseSeasons().map(s => SEASON_CHIP + s.name), ...new Set(state.items.map(i => i.category || 'Other'))];
+}
+function chipLabel(c) { return c.startsWith(SEASON_CHIP) ? c.slice(SEASON_CHIP.length) : c; }
+function chipButtons(active, onClickFn) {
+  return browseChips().map(c => `
+    <button class="chip ${c === active ? 'active' : ''} ${c.startsWith(SEASON_CHIP) ? 'season-chip' : ''}" onclick="${onClickFn}(${JSON.stringify(c).replace(/"/g, '&quot;')})">${escHtml(chipLabel(c))}</button>
+  `).join('');
+}
+function filterByChip(list, chip) {
+  if (chip === 'All') return list;
+  if (chip.startsWith(SEASON_CHIP)) { const name = chipLabel(chip); return list.filter(i => i.seasonal && i.season === name); }
+  return list.filter(i => (i.category || 'Other') === chip);
+}
+function seasonHeader(s) {
+  const ends = s.endsOn ? new Date(s.endsOn + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+  return `${s.name}${ends ? ' \u00b7 through ' + ends : ''}`;
+}
+// Groups to render: [{ header, seasonal, items }]. Headers only in the "All" view.
+function browseGroups(list, chip) {
+  if (chip !== 'All') return [{ header: null, items: list }];
+  const groups = [];
+  browseSeasons().forEach(s => {
+    const items = list.filter(i => i.seasonal && i.season === s.name);
+    if (items.length) groups.push({ header: seasonHeader(s), seasonal: true, items });
+  });
+  list.filter(i => !i.seasonal).forEach(item => {
+    const cat = item.category || 'Other';
+    let g = groups.find(x => !x.seasonal && x.header === cat);
+    if (!g) { g = { header: cat, items: [] }; groups.push(g); }
+    g.items.push(item);
+  });
+  return groups;
+}
+function groupsHtml(groups, rowFn) {
+  return groups.map(g => `
+    ${g.header ? `<div class="category-header ${g.seasonal ? 'season-header' : ''}">${escHtml(g.header)}</div>` : ''}
+    <div class="item-grid">${g.items.map(rowFn).join('')}</div>
+  `).join('');
+}
+function seasonalBadge(item) { return item && item.seasonal ? ' <span class="tag seasonal-tag">Seasonal</span>' : ''; }
+function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 function setCartQty(itemId, value) {
   const n = parseInt(value, 10);
@@ -2104,6 +2121,7 @@ function renderModal() {
           <p>${isReorder
             ? 'Uncheck anything you don\u2019t need this week.'
             : `Items at or below ${lowStockThreshold}% of par, based on last known count.`}</p>
+          ${isReorder && modalSkipped ? `<p class="skipped-note">${modalSkipped} item${modalSkipped === 1 ? '' : 's'} from last week ${modalSkipped === 1 ? 'is' : 'are'} no longer on the list.</p>` : ''}
         </div>
         <div class="modal-body">
           ${modalItems.length === 0 ? `
@@ -2206,6 +2224,7 @@ function toggleModalItem(itemId) {
 }
 
 function cancelModal() {
+  modalSkipped = 0;
   modalMode = null;
   modalItems = [];
   render();
@@ -2221,6 +2240,7 @@ function confirmModal() {
 
   modalMode = null;
   modalItems = [];
+  modalSkipped = 0;
   cartViewOpen = false; // land on the fillable list, not an empty cart view
   render();
 }
@@ -2245,10 +2265,10 @@ async function openReorderModal() {
   const lastOrder = lastOrders && lastOrders[0];
   const itemIds = lastOrder ? lastOrder.order_line_items.map(l => l.item_id) : [];
 
-  modalItems = itemIds
-    .map(id => state.items.find(i => i.id === id))
-    .filter(Boolean)
-    .map(item => ({ itemId: item.id, name: item.name, checked: true, meta: null }));
+  const uniqueIds = [...new Set(itemIds)];
+  const onList = uniqueIds.map(id => state.items.find(i => i.id === id)).filter(Boolean);
+  modalSkipped = uniqueIds.length - onList.length;   // merged, retired or out-of-season items
+  modalItems = onList.map(item => ({ itemId: item.id, name: item.name, checked: true, meta: item.seasonal ? 'Seasonal' : null }));
 
   modalMode = 'reorder';
   render();
@@ -2573,11 +2593,40 @@ db.auth.onAuthStateChange((event, session) => {
 })();
 </script>
 <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
-    });
-  }
+  (function () {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
+      });
+    }
+    var installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (!installed) return;
+    var SAME_SITE = [location.origin, 'https://salt-city-coffee-tools.netlify.app'];
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      var url;
+      try { url = new URL(a.getAttribute('href'), location.href); } catch (err) { return; }
+      if (SAME_SITE.indexOf(url.origin) === -1) return;
+      if (a.hasAttribute('download')) return;
+      e.preventDefault();
+      location.href = url.pathname + url.search + url.hash;
+    }, true);
+    var isHome = location.pathname === '/' || location.pathname === '/index.html' || location.pathname === '/index';
+    if (!isHome) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = '← Back';
+      b.setAttribute('aria-label', 'Go back');
+      b.style.cssText = 'position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;' +
+        'background:#244A71;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;' +
+        'box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer;';
+      b.onclick = function () { if (history.length > 1) history.back(); else location.href = '/'; };
+      document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(b); });
+      if (document.readyState !== 'loading') document.body.appendChild(b);
+    }
+  })();
 </script>
 </body>
 </html>

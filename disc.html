@@ -1,6 +1,15 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DiSC Profile · Salt City Command Deck</title>
 <meta name="color-scheme" content="light">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#244A71">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Command Deck">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 /* Layout: one working page. Answer tab = 28 forced-choice groups beside a sticky live result; Report tab = a single-column typeset report. Brand: Salt City Command Deck (navy / cream / gold). */
 :root{
@@ -892,6 +901,42 @@ $('#level').value=level;
 $('#level').addEventListener('change',e=>{level=e.target.value;save();if(!$('#view-report').hidden)renderReport()});
 renderGroups(); refresh();
 if(location.hash==='#report') setTab('report');
+</script>
+<script>
+  (function () {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
+      });
+    }
+    var installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (!installed) return;
+    var SAME_SITE = [location.origin, 'https://salt-city-coffee-tools.netlify.app'];
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      var url;
+      try { url = new URL(a.getAttribute('href'), location.href); } catch (err) { return; }
+      if (SAME_SITE.indexOf(url.origin) === -1) return;
+      if (a.hasAttribute('download')) return;
+      e.preventDefault();
+      location.href = url.pathname + url.search + url.hash;
+    }, true);
+    var isHome = location.pathname === '/' || location.pathname === '/index.html' || location.pathname === '/index';
+    if (!isHome) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = '← Back';
+      b.setAttribute('aria-label', 'Go back');
+      b.style.cssText = 'position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;' +
+        'background:#244A71;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;' +
+        'box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer;';
+      b.onclick = function () { if (history.length > 1) history.back(); else location.href = '/'; };
+      document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(b); });
+      if (document.readyState !== 'loading') document.body.appendChild(b);
+    }
+  })();
 </script>
 </body>
 </html>

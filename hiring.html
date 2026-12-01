@@ -57,12 +57,47 @@
   .actions{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
   .actions a{font-size:14px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;text-decoration:none;color:var(--navy)}
   .statusrow{display:flex;gap:4px;flex-wrap:wrap}
+  .s-accepted{background:#cfe9da;color:#1f6b40}
+  /* conversation */
+  .chat{display:grid;gap:8px;max-height:460px;overflow:auto;padding:6px;background:#f6f4ef;border-radius:10px;margin-bottom:8px}
+  .bub{max-width:86%;border-radius:12px;padding:8px 11px;border:1px solid var(--line);background:#fff;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+  .bub.out{justify-self:end;background:#E3ECF5;border-color:transparent}
+  .bub.in{justify-self:start}
+  .bub.note,.bub.call{justify-self:center;background:#FBEFD2;border-color:transparent;max-width:94%}
+  .bub.sys{justify-self:center;background:transparent;border:0;color:var(--mute);font-size:12px;padding:1px;text-align:center;max-width:100%}
+  .bub .meta{display:block;font-size:11.5px;color:var(--mute);margin-bottom:3px;white-space:normal}
+  .bub .subj{font-weight:700;display:block}
+  .bub.failed{border-color:var(--bad)}
+  .ckinds{display:flex;gap:4px;margin:6px 0}
+  .ckinds button{font:inherit;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer}
+  .ckinds button[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .mailwarn{background:#FBEFD2;border-left:4px solid var(--gold);padding:8px 10px;font-size:13px;border-radius:6px;margin:6px 0}
+  /* compose modal */
+  .mmodal{position:fixed;inset:0;background:rgba(10,20,35,.45);display:flex;align-items:flex-start;justify-content:center;z-index:60;overflow:auto;padding:30px 12px}
+  .mmodal .box{background:#fff;border-radius:14px;border-top:5px solid var(--gold);width:min(720px,100%);padding:18px 20px 16px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+  .mmodal h3{margin:0 0 2px;color:var(--navy);font-size:20px}
+  .mmodal .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:10px 0}
+  .mmodal label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600;color:var(--mute)}
+  .mmodal input,.mmodal select,.mmodal textarea{width:100%}
+  .mmodal textarea{min-height:300px;font-size:14px;line-height:1.45;font-weight:400 !important}
+  .mmodal input{font-weight:500 !important}
+  #cBody,.tplcard textarea{font-weight:400 !important}
+  .mmodal .foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .mmodal .foot .sp{flex:1}
+  .tplcard{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+  .tplcard textarea{min-height:200px;font-size:13.5px}
+  .fields{font-size:12.5px;color:var(--mute);line-height:1.7}
+  .fields code{background:#f1efe9;border-radius:4px;padding:1px 5px}
   .statusrow button{font:inherit;font-size:13px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;text-transform:capitalize}
   .statusrow button[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
   .avail{display:grid;grid-template-columns:50px repeat(3,1fr);gap:3px;font-size:12px;max-width:360px}
   .avail div{padding:4px;text-align:center;border-radius:3px;background:#f1efe9}
   .avail .on{background:var(--navy);color:#fff}
   .avail .h{background:none;font-weight:600;color:var(--mute)}
+  .avail.hourly{grid-template-columns:44px repeat(7,1fr);gap:2px;max-width:420px}
+  .avail.hourly div{padding:0;min-height:14px}
+  .avail.hourly .h{min-height:0;padding:2px 0}
+  .avail.hourly .hr{text-align:right;padding-right:6px;font-size:11px}
   .note{border-left:3px solid var(--line);padding:4px 10px;margin:6px 0;font-size:14px}
   .note.status{border-color:var(--gold);color:var(--mute)}
   .note small{color:var(--mute);display:block;font-size:12px}
@@ -311,6 +346,7 @@ a.b.ivstart{background:#F2A900 !important; color:#284A70 !important; border-radi
   <div class="tabs" role="tablist">
     <button data-tab="apps" aria-pressed="true">Applicants</button>
     <button data-tab="posts" aria-pressed="false" hidden>Positions</button>
+    <button data-tab="mail" aria-pressed="false" hidden>Email templates</button>
   </div>
 </header>
 
@@ -337,6 +373,10 @@ a.b.ivstart{background:#F2A900 !important; color:#284A70 !important; border-radi
     <p class="muted" style="font-size:13px;margin-top:0">Public name, short blurb and the legal entity (Gusto account) each location hires under.</p>
     <div id="locsWrap"></div>
   </section>
+
+  <section id="tab-mail" hidden>
+    <div id="mailWrap"></div>
+  </section>
 </main>
 
 <div class="scrim" id="scrim"></div>
@@ -348,11 +388,26 @@ const SB_URL = 'https://dwysvcprzvmhxrrnogqb.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR3eXN2Y3ByenZtaHhycm5vZ3FiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODMxMTAsImV4cCI6MjEwMDc1OTExMH0.KZXVYcdDa9lKo3YNXbUYnYGOWjS-ZFtlV4YeyzTs_h0';
 const sb = window.supabase.createClient(SB_URL, SB_KEY);
 
-const STATUSES = ['new','reviewing','interview','offer','hired','declined','withdrawn'];
-const ACTIVE = ['new','reviewing','interview','offer'];
+const STATUSES = ['new','reviewing','interview','offer','accepted','hired','declined','withdrawn'];
+const ACTIVE = ['new','reviewing','interview','offer','accepted'];
 const DAYS = [['mon','Mon'],['tue','Tue'],['wed','Wed'],['thu','Thu'],['fri','Fri'],['sat','Sat'],['sun','Sun']];
 const SLOTS = [['am','Morning'],['mid','Midday'],['pm','Evening']];
-let S = { apps: [], ivs: {}, posts: [], plocs: [], locs: [], cl: [], staff: {}, admin: false, full: false, statusF: 'active', current: null };
+// Availability comes in two shapes: older applications use morning/midday/evening ('am','mid','pm');
+// since Dec 2026 the careers form sends hourly slots, stored as the starting hour ('5'…'18' = 5am–7pm).
+const HOURS = [5,6,7,8,9,10,11,12,13,14,15,16,17,18];
+const isHourly = av => Object.values(av || {}).some(v => (v || []).some(x => /^\d+$/.test(String(x))));
+const BAND = h => h < 11 ? 'am' : h < 15 ? 'mid' : 'pm';
+const bandsOf = (av, d) => { const v = (av?.[d] || []).map(String); return isHourly(av) ? [...new Set(v.map(x => BAND(+x)))] : v; };
+const hr12 = h => ((h % 12) || 12) + (h < 12 ? 'am' : 'pm');
+function availGrid(av){
+  if (!isHourly(av)) return `<div class="avail"><div class="h"></div>${SLOTS.map(([, l]) => `<div class="h">${l}</div>`).join('')}
+      ${DAYS.map(([d, l]) => `<div class="h">${l}</div>` + SLOTS.map(([s]) => `<div class="${(av?.[d] || []).includes(s) ? 'on' : ''}">${(av?.[d] || []).includes(s) ? '✓' : ''}</div>`).join('')).join('')}</div>`;
+  const has = (d, h) => (av?.[d] || []).map(String).includes(String(h));
+  return `<div class="avail hourly"><div class="h"></div>${DAYS.map(([, l]) => `<div class="h">${l}</div>`).join('')}
+      ${HOURS.map(h => `<div class="h hr">${hr12(h)}</div>` + DAYS.map(([d, l]) => `<div class="${has(d, h) ? 'on' : ''}" title="${l} ${hr12(h)}–${hr12(h + 1)}"></div>`).join('')).join('')}</div>
+    <p class="muted" style="font-size:12px;margin:4px 0 0">Each row is one hour, starting at the time shown (5am–7pm).</p>`;
+}
+let S = { apps: [], ivs: {}, posts: [], plocs: [], locs: [], cl: [], staff: {}, admin: false, full: false, statusF: 'active', current: null, me: null, tpls: [], set: {}, mailReady: false, msgs: [] };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -371,9 +426,12 @@ async function init(){
     sb.from('staff').select('id,name')
   ]);
   S.admin = !!adm.data; S.full = !!full.data;
+  S.me = (await sb.rpc('current_staff_id')).data;
+  await loadMail();
   S.locs = locs.data || []; S.cl = cl.data || [];
   (staff.data || []).forEach(s => S.staff[s.id] = s.name);
   if (S.admin) document.querySelector('[data-tab=posts]').hidden = false;
+  if (S.admin && S.mailReady) document.querySelector('[data-tab=mail]').hidden = false;
   const qs = new URLSearchParams(location.search), sf = qs.get('s');
   if (sf && ['active','all',...STATUSES].includes(sf)) S.statusF = sf;
   await Promise.all([loadApps(), loadPosts()]);
@@ -412,7 +470,7 @@ function renderStats(){
 }
 function miniAvail(av){
   return '<div class="mini" title="Availability Mon–Sun (morning / midday / evening)">' +
-    SLOTS.map(([s]) => DAYS.map(([d]) => `<i class="${(av?.[d] || []).includes(s) ? 'on' : ''}"></i>`).join('')).join('') + '</div>';
+    SLOTS.map(([s]) => DAYS.map(([d]) => `<i class="${bandsOf(av, d).includes(s) ? 'on' : ''}"></i>`).join('')).join('') + '</div>';
 }
 function renderApps(){
   renderStats();
@@ -449,9 +507,11 @@ async function openApp(id){
   S.current = a;
   history.replaceState({}, '', '?a=' + id);
   const notesQ = sb.from('job_application_notes').select('*').eq('application_id', id).order('created_at');
+  const msgsQ = S.mailReady ? sb.from('hiring_messages').select('*').eq('application_id', id).order('created_at') : Promise.resolve({ data: [] });
   let resumeUrl = null;
   if (a.resume_path) { const r = await sb.storage.from('resumes').createSignedUrl(a.resume_path, 600); resumeUrl = r.data?.signedUrl; }
   const { data: notes } = await notesQ;
+  S.msgs = (await msgsQ).data || [];
   const name = `${a.first_name} ${a.last_name}`;
   const yesno = v => v === true ? 'Yes' : v === false ? 'No' : '—';
   const hiredLoc = a.hired_location_id ? S.cl.find(c => c.location_id === a.hired_location_id) : null;
@@ -474,15 +534,15 @@ async function openApp(id){
       ${hiredLoc ? `<div class="entity">Onboard in Gusto under <b>${esc(hiredLoc.legal_entity)}</b>.</div>` : ''}
     </div>
 
+    ${convSection(a)}
+
     ${ivSection(a)}
 
     <h3>Locations they'd work at</h3>
     <div>${a.location_ids.map(l => `<span class="chip">${esc(locName(l))}</span>`).join('')}</div>
 
     <h3>Availability</h3>
-    <div class="avail"><div class="h"></div>${SLOTS.map(([, l]) => `<div class="h">${l}</div>`).join('')}
-      ${DAYS.map(([d, l]) => `<div class="h">${l}</div>` + SLOTS.map(([s]) => `<div class="${(a.availability?.[d] || []).includes(s) ? 'on' : ''}">${(a.availability?.[d] || []).includes(s) ? '✓' : ''}</div>`).join('')).join('')}
-    </div>
+    ${availGrid(a.availability)}
     <dl class="kv" style="margin-top:10px">
       <dt>Looking for</dt><dd>${esc(a.employment_pref || '—')}${a.hours_min || a.hours_max ? ` · ${a.hours_min ?? '?'}–${a.hours_max ?? '?'} hrs/wk` : ''}</dd>
       <dt>Earliest start</dt><dd>${a.start_date ? new Date(a.start_date + 'T12:00').toLocaleDateString() : '—'}</dd>
@@ -508,11 +568,13 @@ async function openApp(id){
     <div style="margin-top:6px"><button class="b" id="addNote">Add note</button></div>
   `;
   $('#drawer').classList.add('open'); $('#scrim').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false');
+  const ch = $('#chat'); if (ch) ch.scrollTop = ch.scrollHeight;
 }
 function closeDrawer(){ $('#drawer').classList.remove('open'); $('#scrim').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true'); S.current = null; history.replaceState({}, '', location.pathname); }
 
-async function setStatus(s){
+async function setStatus(s, skipMail){
   const a = S.current; if (!a || a.status === s) return;
+  if (!skipMail && S.mailReady && a.email && tplsFor(s, a).length) return openCompose(a, s);
   const { error } = await sb.from('job_applications').update({ status: s }).eq('id', a.id);
   if (error) return toast(error.message);
   a.status = s; renderApps(); openApp(a.id); toast('Status: ' + s);
@@ -606,32 +668,279 @@ async function saveCl(card){
   toast('Saved'); loadPosts();
 }
 
+
+// ---------------- email: conversation, templates, compose ----------------
+const INBOX = () => S.set.inbox_email || '';
+async function loadMail(){
+  const [t, st] = await Promise.all([sb.from('hiring_templates').select('*').order('sort'), sb.from('hiring_settings').select('*')]);
+  S.mailReady = !t.error && !st.error;
+  S.tpls = t.data || []; S.set = {}; (st.data || []).forEach(r => S.set[r.key] = r.value);
+}
+const meName = () => S.staff[S.me] || '';
+const firstName = a => (a.preferred_name || '').trim() || a.first_name;
+const offerLink = a => location.origin + '/offer.html?t=' + encodeURIComponent(a.offer_token || '');
+// Which templates fit a status, best match first
+function tplsFor(status, a){
+  const byKey = k => S.tpls.find(t => t.key === k);
+  const list = S.tpls.filter(t => t.for_status === status);
+  if (status === 'declined'){
+    const interviewed = (S.ivs[a.id] || []).some(x => x.status === 'submitted') || !!a.interview_at || ['interview','offer','accepted'].includes(a.status);
+    const h = (a.how_heard || '').toLowerCase();
+    const first = interviewed ? 'not_offered' : h.includes('customer') ? 'no_interview_customer' : (h.includes('friend') || h.includes('family')) ? 'no_interview_friend' : 'no_interview_general';
+    return [byKey(first), ...list.filter(t => t.key !== first)].filter(Boolean);
+  }
+  if (status === 'offer'){
+    const part = /part/i.test(a.employment_pref || '') || a.offer_type === 'part_time';
+    const first = part ? 'offer_part' : 'offer_full';
+    return [byKey(first), ...list.filter(t => t.key !== first)].filter(Boolean);
+  }
+  return list;
+}
+function hr12m(d){ const h = d.getHours(), m = d.getMinutes(); return ((h % 12) || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h < 12 ? 'am' : 'pm'); }
+function whenText(dt, endTime){
+  if (!dt) return '';
+  const d = new Date(dt); if (isNaN(d)) return '';
+  let out = d.toLocaleDateString('en-US', { weekday: 'long', month: 'numeric', day: 'numeric' }) + ' ' + hr12m(d);
+  if (endTime){ const [h, m] = endTime.split(':').map(Number); const e = new Date(d); e.setHours(h, m || 0); out += '-' + hr12m(e); }
+  else out = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + ' at ' + hr12m(d);
+  return out;
+}
+function mergeFields(a, f){
+  const loc = f.location_id || a.hired_location_id || a.location_ids[0];
+  return {
+    first_name: firstName(a), last_name: a.last_name, position: a.position_title, position_lower: (a.position_title || '').toLowerCase(),
+    location: loc ? locName(loc) : '', sender_name: meName(),
+    interview_place: f.interview_place || '', interviewer: f.interview_with || '', interview_when: whenText(f.interview_at),
+    accept_link: offerLink(a), training_place: f.training_place || S.set.training_place || '', training_when: whenText(f.first_day_at, f.training_end)
+  };
+}
+const fillTpl = (txt, m) => String(txt || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (x, k) => (k in m ? (m[k] || `[${k.replace(/_/g, ' ')}]`) : x));
+const toLocalInput = iso => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+
+function convSection(a){
+  if (!S.mailReady) return '';
+  const who = m => m.author_staff_id ? (S.staff[m.author_staff_id] || '') : '';
+  const fmt = d => d ? new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const bubbles = S.msgs.map(m => {
+    if (m.kind === 'system') return `<div class="bub sys">${esc(m.subject)}${m.body_text ? ' — ' + esc(m.body_text) : ''} · ${fmt(m.created_at)}${who(m) ? ' · ' + esc(who(m)) : ''}</div>`;
+    const label = m.kind === 'email_in' ? 'From ' + firstName(a) : m.kind === 'email_out' ? (m.meta?.via === 'gmail_sync' ? 'From the hiring inbox' : 'Email') : m.kind === 'call' ? 'Phone call' : 'Note';
+    const stat = m.status === 'queued' || m.status === 'sending' ? 'Sending…' : m.status === 'failed' ? 'FAILED: ' + (m.error || '') : m.status === 'canceled' ? 'Canceled' : fmt(m.sent_at || m.created_at);
+    const acts = m.kind === 'email_out' && m.status === 'queued' ? ` · <a href="#" data-hm-cancel="${m.id}">cancel</a>` : m.status === 'failed' ? ` · <a href="#" data-hm-retry="${m.id}">retry</a>` : '';
+    const cls = m.kind === 'email_in' ? 'in' : m.kind === 'email_out' ? 'out' : m.kind;
+    return `<div class="bub ${cls} ${m.status === 'failed' ? 'failed' : ''}"><span class="meta">${esc(label)}${who(m) ? ' · ' + esc(who(m)) : ''} · ${esc(stat)}${acts}</span>${m.subject && cls !== 'note' && cls !== 'call' ? `<span class="subj">${esc(m.subject)}</span>` : ''}${esc(m.body_text || '')}</div>`;
+  }).join('');
+  const tplOpts = S.tpls.map(t => `<option value="${t.key}">${esc(t.label)}</option>`).join('');
+  return `<h3>Conversation</h3>
+    ${INBOX() ? '' : `<div class="mailwarn">The hiring inbox isn't connected yet, so emails will wait in the queue until it is.${S.admin ? ' Set it up under <b>Email templates</b>.' : ''}</div>`}
+    <div class="chat" id="chat">${bubbles || '<div class="muted" style="font-size:14px;padding:6px">No emails or notes yet.</div>'}</div>
+    <div class="ckinds" role="group" aria-label="Add to the conversation"><button data-ck="email" aria-pressed="true">Email ${esc(firstName(a))}</button><button data-ck="call" aria-pressed="false">Log a call</button><button data-ck="note" aria-pressed="false">Team note</button></div>
+    <div id="cEmailBits"><div style="display:flex;gap:6px;margin-bottom:6px"><select id="cTpl" style="flex:1"><option value="">Start from a template…</option>${tplOpts}</select><button class="b ghost" id="cUseTpl" type="button">Use</button></div>
+      <input id="cSubj" placeholder="Subject" style="width:100%;margin-bottom:6px" value="${esc('Re: your application at Salt City Coffee')}"></div>
+    <textarea id="cBody" rows="3" placeholder="Write to ${esc(firstName(a))}…"></textarea>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button class="b" id="cSend" type="button">Send email</button><span class="muted" style="font-size:12.5px" id="cHint">Sends from ${esc(INBOX() || 'the hiring inbox')} within 5 minutes, signed by you. Replies land here.</span></div>`;
+}
+let CK = 'email';
+function convKind(k){
+  CK = k;
+  document.querySelectorAll('[data-ck]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ck === k));
+  $('#cEmailBits').hidden = k !== 'email';
+  $('#cSend').textContent = k === 'email' ? 'Send email' : k === 'call' ? 'Log call' : 'Add note';
+  $('#cHint').textContent = k === 'email' ? `Sends from ${INBOX() || 'the hiring inbox'} within 5 minutes, signed by you. Replies land here.` : 'Only your team sees this.';
+  $('#cBody').placeholder = k === 'call' ? 'What did you talk about? Next steps?' : k === 'note' ? 'Note for the hiring team' : 'Write to ' + firstName(S.current) + '…';
+}
+async function convSend(){
+  const a = S.current, body = $('#cBody').value.trim(); if (!a || !body) return;
+  let r;
+  if (CK === 'email') {
+    const sign = meName() && !body.includes(meName().split(' ')[0]) ? '\n\n' + meName() : '';
+    r = await sb.rpc('hiring_send', { p_app: a.id, p_subject: $('#cSubj').value.trim() || 'Your application at Salt City Coffee', p_body: body + sign, p_purpose: 'manual' });
+  } else r = await sb.from('hiring_messages').insert({ application_id: a.id, kind: CK, status: 'logged', subject: CK === 'call' ? 'Phone call' : 'Note', body_text: body, author_staff_id: S.me });
+  if (r.error) return toast(r.error.message);
+  toast(CK === 'email' ? 'Email queued' : 'Saved');
+  if (CK === 'email' && a.status === 'new') { await sb.from('job_applications').update({ status: 'reviewing' }).eq('id', a.id); a.status = 'reviewing'; renderApps(); }
+  openApp(a.id);
+}
+async function hmUpdate(id, status){
+  const { error } = await sb.from('hiring_messages').update({ status, error: status === 'canceled' ? 'Canceled by ' + meName() : null }).eq('id', id);
+  if (error) return toast(error.message);
+  toast(status === 'canceled' ? 'Canceled' : 'Will retry within 5 minutes'); openApp(S.current.id);
+}
+
+// The compose window: opens when a status is clicked (or a template is picked)
+let COMPOSE = null;
+function openCompose(a, status, tplKey){
+  const list = status ? tplsFor(status, a) : S.tpls;
+  const tpl = (tplKey && S.tpls.find(t => t.key === tplKey)) || list[0];
+  if (!tpl) return;
+  status = status || null;
+  COMPOSE = { a, status, dirty: false };
+  const k = tpl.key, need = f => tpl.body.includes('{{' + f) || tpl.subject.includes('{{' + f);
+  const locOpts = sel => a.location_ids.map(l => `<option value="${l}" ${sel === l ? 'selected' : ''}>${esc(locName(l))}</option>`).join('');
+  let fields = '';
+  if (need('interview')) fields += `<label>Interview date &amp; time<input type="datetime-local" id="fInterviewAt" value="${toLocalInput(a.interview_at)}"></label>
+      <label>Where<input id="fInterviewPlace" list="placeList" value="${esc(a.interview_place || locName(a.hired_location_id || a.location_ids[0]))}"><datalist id="placeList">${a.location_ids.map(l => `<option value="${esc(locName(l))}">`).join('')}</datalist></label>
+      <label>Interview with<input id="fInterviewWith" value="${esc(a.interview_with || meName())}"></label>`;
+  if (need('location')) fields += `<label>Location${status === 'offer' ? ' (hired at)' : ''}<select id="fLoc">${locOpts(a.hired_location_id || a.location_ids[0])}</select></label>`;
+  if (need('training')) fields += `<label>Training day &amp; start<input type="datetime-local" id="fFirstDay" value="${toLocalInput(a.first_day_at)}"></label>
+      <label>Ends at<input type="time" id="fTrainEnd" value="14:00"></label>
+      <label>Training place<input id="fTrainPlace" value="${esc(S.set.training_place || '')}"></label>`;
+  const options = (list.length ? list : S.tpls).map(t => `<option value="${t.key}" ${t.key === k ? 'selected' : ''}>${esc(t.label)}</option>`).join('');
+  document.body.insertAdjacentHTML('beforeend', `<div class="mmodal" role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="box">
+    <h3 id="mTitle">${status ? `Move ${esc(firstName(a))} to “${esc(status)}”` : `Email ${esc(firstName(a))}`}</h3>
+    <div class="muted" style="font-size:13px">To ${esc(a.email)} · from ${esc(INBOX() || 'the hiring inbox (not connected yet)')} · signed by ${esc(meName() || 'you')}</div>
+    <div class="grid2"><label>Template<select id="mTpl">${options}</select></label></div>
+    <div class="grid2" id="mFields">${fields}</div>
+    <label style="display:block;font-size:12.5px;font-weight:600;color:var(--mute)">Subject<input id="mSubj"></label>
+    <label style="display:block;font-size:12.5px;font-weight:600;color:var(--mute);margin-top:8px">Email <a href="#" id="mRefill" style="font-weight:400">refill from the template</a><textarea id="mBody"></textarea></label>
+    <div class="foot">
+      <button class="b" id="mSend" type="button">${status ? 'Send email &amp; set status' : 'Send email'}</button>
+      ${status ? `<button class="b ghost" id="mOnly" type="button">Set status without emailing</button>` : ''}
+      <span class="sp"></span><button class="b ghost" id="mClose" type="button">Cancel</button>
+    </div></div></div>`);
+  composeFill(true);
+  $('#mBody').focus();
+}
+function composeVals(){
+  const v = id => ($('#' + id) || {}).value;
+  return { interview_at: v('fInterviewAt') ? new Date(v('fInterviewAt')).toISOString() : undefined, interview_place: v('fInterviewPlace'), interview_with: v('fInterviewWith'),
+    location_id: v('fLoc'), first_day_at: v('fFirstDay') ? new Date(v('fFirstDay')).toISOString() : undefined, training_end: v('fTrainEnd'), training_place: v('fTrainPlace') };
+}
+function composeFill(force){
+  if (!COMPOSE) return;
+  if (COMPOSE.dirty && !force) return;
+  const tpl = S.tpls.find(t => t.key === $('#mTpl').value); if (!tpl) return;
+  const m = mergeFields(COMPOSE.a, composeVals());
+  $('#mSubj').value = fillTpl(tpl.subject, m); $('#mBody').value = fillTpl(tpl.body, m);
+  COMPOSE.dirty = false;
+}
+function closeCompose(){ document.querySelectorAll('.mmodal').forEach(x => x.remove()); COMPOSE = null; }
+async function composeSend(withEmail){
+  const c = COMPOSE; if (!c) return;
+  const a = c.a, f = composeVals(), key = $('#mTpl').value;
+  if (!withEmail) { closeCompose(); return setStatus(c.status, true); }
+  const body = $('#mBody').value.trim();
+  if (/\[(interview when|interviewer|interview place|training when|training place|location)\]/.test(body)) return toast('Fill in the blanks in [brackets] first.');
+  const fields = {};
+  if (f.interview_at) fields.interview_at = f.interview_at;
+  if (f.interview_place !== undefined && f.interview_place !== null && $('#fInterviewPlace')) fields.interview_place = f.interview_place;
+  if ($('#fInterviewWith')) fields.interview_with = f.interview_with;
+  if (f.first_day_at) fields.first_day_at = f.first_day_at;
+  if ($('#fLoc') && (c.status === 'offer' || c.status === 'hired')) fields.hired_location_id = f.location_id;
+  if (key === 'offer_full') fields.offer_type = 'full_time';
+  if (key === 'offer_part') fields.offer_type = 'part_time';
+  $('#mSend').disabled = true;
+  const { error } = await sb.rpc('hiring_send', { p_app: a.id, p_subject: $('#mSubj').value.trim(), p_body: body, p_purpose: key, p_status: c.status, p_fields: fields });
+  if (error) { $('#mSend').disabled = false; return toast(error.message); }
+  closeCompose();
+  Object.assign(a, c.status ? { status: c.status } : {}, fields);
+  await loadApps(); openApp(a.id);
+  toast('Email queued' + (c.status ? ' · status: ' + c.status : ''));
+}
+
+// ---------------- Email templates tab (GMs and above) ----------------
+const FIELD_HELP = [['first_name','Their first (or preferred) name'],['position','Position title'],['position_lower','Position, lowercase'],['location','Café (the hired-at location when set)'],
+  ['interview_when','Interview date and time'],['interview_place','Where the interview is'],['interviewer','Who they meet with'],['accept_link','Link to accept the offer'],
+  ['training_when','Training date and hours'],['training_place','Training address'],['sender_name','Your name']];
+function renderMailTab(){
+  if (!S.admin || !S.mailReady) return;
+  $('#mailWrap').innerHTML = `
+    <div class="tplcard"><h3 style="margin:0 0 6px;color:var(--navy)">Hiring inbox</h3>
+      <p class="muted" style="font-size:13px;margin:0 0 8px">Emails send from this shared Gmail address through a small Google script, and replies to it show up in each applicant's conversation.</p>
+      <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
+        <label class="lbl">Inbox address<input id="setInbox" value="${esc(S.set.inbox_email || '')}" placeholder="e.g. jobs@saltcitycoffee.com"></label>
+        <label class="lbl">Sender name<input id="setName" value="${esc(S.set.inbox_name || '')}"></label>
+        <label class="lbl">Default training place<input id="setTrain" value="${esc(S.set.training_place || '')}"></label>
+      </div>
+      <div style="margin-top:8px"><button class="b" id="setSave">Save</button></div></div>
+    <p class="fields">Fill-in fields you can use: ${FIELD_HELP.map(([k, d]) => `<code>{{${k}}}</code> ${esc(d)}`).join(' · ')}</p>
+    ${S.tpls.map(t => `<div class="tplcard" data-tpl="${t.key}">
+      <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="color:var(--navy)">${esc(t.label)}</b><span class="muted" style="font-size:12.5px">offered when the status is set to <b>${esc(t.for_status || 'any')}</b></span></div>
+      <label class="lbl" style="display:block;margin-top:6px">Subject<input data-f="subject" value="${esc(t.subject)}" style="width:100%"></label>
+      <label class="lbl" style="display:block;margin-top:6px">Email<textarea data-f="body">${esc(t.body)}</textarea></label>
+      <div style="margin-top:6px"><button class="b" data-tsave="${t.key}">Save template</button> <span class="muted" style="font-size:12px">${t.updated_by ? 'Last edited by ' + esc(S.staff[t.updated_by] || '') + ' · ' : ''}${new Date(t.updated_at).toLocaleDateString()}</span></div></div>`).join('')}`;
+}
+async function saveTpl(key){
+  const card = document.querySelector(`[data-tpl="${key}"]`);
+  const subject = card.querySelector('[data-f=subject]').value.trim(), body = card.querySelector('[data-f=body]').value;
+  const { error } = await sb.from('hiring_templates').update({ subject, body, updated_at: new Date().toISOString(), updated_by: S.me }).eq('key', key);
+  if (error) return toast(error.message);
+  await loadMail(); renderMailTab(); toast('Template saved');
+}
+async function saveMailSettings(){
+  const rows = [['inbox_email', $('#setInbox').value.trim().toLowerCase() || null], ['inbox_name', $('#setName').value.trim() || null], ['training_place', $('#setTrain').value.trim() || null]]
+    .map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() }));
+  const { error } = await sb.from('hiring_settings').upsert(rows);
+  if (error) return toast(error.message);
+  await loadMail(); renderMailTab(); toast('Saved');
+}
+
 // ---------------- events ----------------
 document.addEventListener('click', e => {
   const t = e.target;
   const tab = t.closest('[data-tab]');
-  if (tab) { document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b === tab)); $('#tab-apps').hidden = tab.dataset.tab !== 'apps'; $('#tab-posts').hidden = tab.dataset.tab !== 'posts'; return; }
+  if (tab) { document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b === tab)); $('#tab-apps').hidden = tab.dataset.tab !== 'apps'; $('#tab-posts').hidden = tab.dataset.tab !== 'posts'; $('#tab-mail').hidden = tab.dataset.tab !== 'mail'; if (tab.dataset.tab === 'mail') renderMailTab(); return; }
   const st = t.closest('.stat'); if (st) { S.statusF = st.dataset.s; renderApps(); return; }
   const row = t.closest('tr[data-id]'); if (row) { openApp(row.dataset.id); return; }
   if (t.closest('[data-status]')) { setStatus(t.closest('[data-status]').dataset.status); return; }
   if (t.id === 'addNote') { addNote(); return; }
+  if (t.closest('[data-ck]')) { convKind(t.closest('[data-ck]').dataset.ck); return; }
+  if (t.id === 'cSend') { convSend(); return; }
+  if (t.id === 'cUseTpl') { const k = $('#cTpl').value; if (k) openCompose(S.current, null, k); return; }
+  if (t.matches('[data-hm-cancel]')) { e.preventDefault(); hmUpdate(t.dataset.hmCancel, 'canceled'); return; }
+  if (t.matches('[data-hm-retry]')) { e.preventDefault(); hmUpdate(t.dataset.hmRetry, 'queued'); return; }
+  if (t.closest('.mmodal') && (t.matches('.mmodal') || t.id === 'mClose')) { closeCompose(); return; }
+  if (t.id === 'mSend') { composeSend(true); return; }
+  if (t.id === 'mOnly') { composeSend(false); return; }
+  if (t.id === 'mRefill') { e.preventDefault(); composeFill(true); return; }
+  if (t.matches('[data-tsave]')) { saveTpl(t.dataset.tsave); return; }
+  if (t.id === 'setSave') { saveMailSettings(); return; }
   if (t.id === 'closeDrawer' || t.id === 'scrim') { closeDrawer(); return; }
   if (t.id === 'newPost') { if (!$('[data-post=new]')) $('#postsWrap').insertAdjacentHTML('afterbegin', postForm({ is_open: true, sort_order: 100 })); return; }
   if (t.matches('[data-save]')) { savePost(t.closest('.card')); return; }
   if (t.matches('[data-cancel]')) { t.closest('.card').remove(); return; }
   if (t.matches('[data-savecl]')) { saveCl(t.closest('.card')); return; }
 });
-document.addEventListener('change', e => { if (e.target.id === 'hiredLoc') setHired(e.target.value); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); if (e.key === 'Enter' && e.target.closest('.stat')) e.target.click(); });
+document.addEventListener('change', e => { if (e.target.id === 'hiredLoc') setHired(e.target.value); if (e.target.closest('#mFields') || e.target.id === 'mTpl') composeFill(false); });
+document.addEventListener('input', e => { if (e.target.id === 'mBody' || e.target.id === 'mSubj') COMPOSE.dirty = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('.mmodal')) return closeCompose(); closeDrawer(); } if (e.key === 'Enter' && e.target.closest('.stat')) e.target.click(); });
 ['#q', '#fLoc', '#fPos', '#fAge'].forEach(s => $(s).addEventListener('input', renderApps));
 init();
 </script>
 <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
-    });
-  }
+  (function () {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
+      });
+    }
+    var installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (!installed) return;
+    var SAME_SITE = [location.origin, 'https://salt-city-coffee-tools.netlify.app'];
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      var url;
+      try { url = new URL(a.getAttribute('href'), location.href); } catch (err) { return; }
+      if (SAME_SITE.indexOf(url.origin) === -1) return;
+      if (a.hasAttribute('download')) return;
+      e.preventDefault();
+      location.href = url.pathname + url.search + url.hash;
+    }, true);
+    var isHome = location.pathname === '/' || location.pathname === '/index.html' || location.pathname === '/index';
+    if (!isHome) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = '← Back';
+      b.setAttribute('aria-label', 'Go back');
+      b.style.cssText = 'position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;' +
+        'background:#244A71;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;' +
+        'box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer;';
+      b.onclick = function () { if (history.length > 1) history.back(); else location.href = '/'; };
+      document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(b); });
+      if (document.readyState !== 'loading') document.body.appendChild(b);
+    }
+  })();
 </script>
 </body>
 </html>

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="robots" content="noindex">
+<title>Your job offer · Salt City Coffee</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+  :root{--navy:#284A70;--gold:#F2A900;--cream:#F0E7DA;--paper:#FBFAF7;--bg:#F4F1EA;--ink:#284A70;--mute:#5d6b7c;--line:#D6D2C4;--ok:#2F7A52;--ok-soft:#DDEFE3;--bad:#B23A2E}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{background:var(--navy);border-bottom:5px solid var(--gold);color:var(--cream);padding:22px 20px;text-align:center}
+  header .eyebrow{font-size:11px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:var(--gold)}
+  header h1{margin:4px 0 0;font-size:26px;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+  main{max-width:560px;margin:0 auto;padding:24px 16px 60px}
+  .card{background:var(--paper);border:1px solid var(--line);border-top:4px solid var(--gold);border-radius:14px;padding:22px 20px}
+  .card h2{margin:0 0 6px;font-size:22px}
+  .facts{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;margin:14px 0;font-size:15px}
+  .facts dt{color:var(--mute)} .facts dd{margin:0;font-weight:600}
+  textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;min-height:70px}
+  .btns{display:grid;gap:10px;margin-top:14px}
+  button{font:inherit;font-weight:700;font-size:16px;border-radius:999px;padding:13px 18px;cursor:pointer;border:0}
+  .yes{background:var(--gold);color:var(--navy);box-shadow:0 3px 0 #B57F00}
+  .no{background:transparent;color:var(--mute);border:1px solid var(--line)}
+  button:disabled{opacity:.5;cursor:wait}
+  .done{background:var(--ok-soft);border-top-color:var(--ok)}
+  .muted{color:var(--mute);font-size:14px}
+  .err{color:var(--bad);font-weight:600}
+</style>
+</head>
+<body>
+<header><div class="eyebrow">Salt City Coffee</div><h1>Your job offer</h1></header>
+<main><div class="card" id="box"><p class="muted">Loading…</p></div></main>
+<script>
+(function () {
+  var sb = window.supabase.createClient('https://dwysvcprzvmhxrrnogqb.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR3eXN2Y3ByenZtaHhycm5vZ3FiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODMxMTAsImV4cCI6MjEwMDc1OTExMH0.KZXVYcdDa9lKo3YNXbUYnYGOWjS-ZFtlV4YeyzTs_h0', { auth: { persistSession: false } });
+  var box = document.getElementById('box');
+  var token = new URLSearchParams(location.search).get('t') || '';
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function finished(status, name) {
+    box.classList.add('done');
+    box.innerHTML = status === 'accepted' || status === 'hired'
+      ? '<h2>Welcome to the team' + (name ? ', ' + esc(name) : '') + '!</h2><p>Thank you for accepting. We\'ll email you soon with your training schedule and onboarding links.</p><p class="muted">Questions? Just reply to the email we sent you.</p>'
+      : '<h2>Thanks for letting us know</h2><p>We\'re sorry it didn\'t work out this time, and we appreciate you telling us. You\'re always welcome to apply again.</p>';
+  }
+  if (token.length < 24) { box.innerHTML = '<p class="err">This link isn\'t complete. Please open it straight from your offer email.</p>'; return; }
+  sb.rpc('hiring_offer_view', { p_token: token }).then(function (r) {
+    var o = r.data;
+    if (r.error || !o) { box.innerHTML = '<p class="err">We couldn\'t find this offer. Please reply to your offer email and we\'ll sort it out.</p>'; return; }
+    if (o.status !== 'offer') { finished(o.status, o.first_name); return; }
+    var kind = o.offer_type === 'part_time' ? 'Part-time' : o.offer_type === 'full_time' ? 'Full-time' : '';
+    box.innerHTML = '<h2>Hi ' + esc(o.first_name) + '!</h2><p>We\'re excited to offer you a spot on the Salt City Coffee team. The details are in your offer email.</p>' +
+      '<dl class="facts"><dt>Position</dt><dd>' + esc((kind ? kind + ' ' : '') + o.position) + '</dd><dt>Café</dt><dd>' + esc(o.location || '') + '</dd></dl>' +
+      '<label class="muted" for="note">Anything you want us to know? (optional)</label><textarea id="note" maxlength="2000"></textarea>' +
+      '<div class="btns"><button class="yes" id="yes" type="button">Accept the offer</button><button class="no" id="no" type="button">No thanks, I\'m turning it down</button></div><p class="err" id="err"></p>';
+    function respond(accept) {
+      if (!accept && !confirm('Turn down this offer?')) return;
+      document.getElementById('yes').disabled = document.getElementById('no').disabled = true;
+      sb.rpc('hiring_offer_respond', { p_token: token, p_accept: accept, p_note: document.getElementById('note').value }).then(function (x) {
+        if (x.error) { document.getElementById('err').textContent = x.error.message; document.getElementById('yes').disabled = document.getElementById('no').disabled = false; return; }
+        finished(x.data.status, o.first_name);
+      });
+    }
+    document.getElementById('yes').onclick = function () { respond(true); };
+    document.getElementById('no').onclick = function () { respond(false); };
+  });
+})();
+</script>
+</body>
+</html>

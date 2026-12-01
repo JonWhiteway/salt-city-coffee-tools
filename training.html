@@ -366,7 +366,7 @@ async function init(){
   if (t && S.tracks.find(x => x.id === t)) { openTrack(t, params.get('s')); rKick(); }
   else if (r) { await rKick(); if (S.refresh.some(m => m.staff_id === r)) openRefresh(r); else renderBoard(); }
   else { renderBoard(); rKick(); }
-  setInterval(refresh, 30000);
+  setInterval(refresh, 60000);   // training board: other leads verify days, so once a minute is plenty
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
 
@@ -396,8 +396,29 @@ async function loadStore(){
 
 async function refresh(){
   if (!S.loc || document.querySelector('#ov.show') || S.rStaff) return;
+  if (document.hidden) return;
+  // Don't refresh under someone who is typing or picking something.
+  const a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return;
+  const ui = uiSnapshot();
   if (S.track){ await loadTrack(S.track.id); renderTrack(); }
   else { await loadStore(); renderBoard(); }
+  uiRestore(ui);
+}
+// Remember which dropdowns (<details>) are open or closed, and the scroll position,
+// so the background refresh puts the page back exactly how the person left it.
+function uiKey(d, i){
+  const s = d.querySelector('summary');
+  return i + '|' + (s ? s.textContent.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim().slice(0, 80) : '');
+}
+function uiSnapshot(){
+  const st = {};
+  document.querySelectorAll('#app details').forEach((d, i) => { st[uiKey(d, i)] = d.open; });
+  return { st, x: window.scrollX, y: window.scrollY };
+}
+function uiRestore(ui){
+  document.querySelectorAll('#app details').forEach((d, i) => { const k = uiKey(d, i); if (k in ui.st) d.open = ui.st[k]; });
+  window.scrollTo(ui.x, ui.y);
 }
 
 /* ---------------- status helpers ---------------- */
@@ -1053,11 +1074,40 @@ window.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); 
 if (!window.__TEST__) init().catch(e => { document.getElementById('app').innerHTML = `<div class="card" style="max-width:600px;margin:60px auto">Something went wrong: ${esc(errMsg(e))}</div>`; });
 </script>
 <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
-    });
-  }
+  (function () {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
+      });
+    }
+    var installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (!installed) return;
+    var SAME_SITE = [location.origin, 'https://salt-city-coffee-tools.netlify.app'];
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      var url;
+      try { url = new URL(a.getAttribute('href'), location.href); } catch (err) { return; }
+      if (SAME_SITE.indexOf(url.origin) === -1) return;
+      if (a.hasAttribute('download')) return;
+      e.preventDefault();
+      location.href = url.pathname + url.search + url.hash;
+    }, true);
+    var isHome = location.pathname === '/' || location.pathname === '/index.html' || location.pathname === '/index';
+    if (!isHome) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = '← Back';
+      b.setAttribute('aria-label', 'Go back');
+      b.style.cssText = 'position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;' +
+        'background:#244A71;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;' +
+        'box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer;';
+      b.onclick = function () { if (history.length > 1) history.back(); else location.href = '/'; };
+      document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(b); });
+      if (document.readyState !== 'loading') document.body.appendChild(b);
+    }
+  })();
 </script>
 </body>
 </html>

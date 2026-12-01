@@ -95,6 +95,25 @@ table.inv .det{display:block;font-size:13px;color:var(--muted)}
 .tabs button[aria-pressed="true"]{background:var(--gold);color:#284A70;border-color:var(--gold)}
 .who{margin-left:auto;font-size:13px;opacity:.85;align-self:center}
 .layout{display:grid;grid-template-columns:330px minmax(0,1fr);gap:18px;align-items:start}
+.layout.calmode{grid-template-columns:minmax(0,1fr)}
+.viewsw{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden;margin:0 0 10px}
+.viewsw button{border:0;background:var(--bg);padding:6px 14px;font-weight:700;font-size:13px;cursor:pointer}
+.viewsw button[aria-pressed="true"]{background:var(--navy);color:var(--cream)}
+.cal{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:14px}
+.calhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.calhead h3{margin:0;font-size:18px;flex:1}
+.calhead button{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;cursor:pointer}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.calgrid .dow{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted,#5d6b7c);text-align:center;padding:2px 0}
+.calday{min-height:92px;border:1px solid var(--line);border-radius:10px;padding:4px;background:var(--bg);display:flex;flex-direction:column;gap:3px;min-width:0}
+.calday.out{opacity:.45}.calday.today{border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+.calday .n{font-size:12px;font-weight:700}
+.calev{display:block;width:100%;text-align:left;border:0;border-left:4px solid var(--sky);border-radius:6px;padding:3px 5px;font-size:11.5px;line-height:1.25;cursor:pointer;background:var(--surface);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.calev.new{border-left-color:var(--no)}.calev.contacted{border-left-color:var(--craft)}.calev.quoted{border-left-color:var(--care)}.calev.booked{border-left-color:var(--yes);background:var(--yes-soft)}.calev.completed,.calev.lost{border-left-color:var(--na)}
+.calev[aria-current="true"]{outline:2px solid var(--navy)}
+.callegend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;justify-content:flex-start}
+.callegend .st{margin:0 !important;flex:none}
+@media (max-width:700px){.calday{min-height:64px}.calev .tx{display:none}.calev{padding:2px 3px}}
 @media (max-width:900px){.layout{grid-template-columns:1fr}}
 .list{display:grid;gap:6px;max-height:calc(100vh - 230px);overflow:auto;padding-right:2px}
 @media (max-width:900px){.list{max-height:none}}
@@ -215,7 +234,8 @@ function toast(m, kind) { var t = $("#toast"); t.className = "toast msg " + (kin
 function must(r) { if (r.error) throw new Error(r.error.message); return r.data; }
 function fail(e) { console.error(e); toast(e.message || String(e), "err"); }
 
-var S = { me: null, tab: "events", filter: "open", q: "", events: [], cur: null, settings: {}, tiers: [], addons: [], staff: [], clients: [], curClient: null };
+var S = { me: null, tab: "events", view: (function () { try { return localStorage.getItem("mb_desk_view") || "list"; } catch (e) { return "list"; } })(), calMonth: null, filter: null, q: "", events: [], cur: null, settings: {}, tiers: [], addons: [], staff: [], clients: [], curClient: null };
+if (!S.filter) S.filter = S.view === "cal" ? "all" : "open";
 var STATUS = ["new", "contacted", "quoted", "booked", "completed", "lost", "spam"];
 var LABEL = { new: "New", contacted: "Contacted", quoted: "Quoted", booked: "Booked", completed: "Completed", lost: "Lost", spam: "Spam" };
 function setv(k) { var v = S.settings[k]; return v; }
@@ -275,7 +295,9 @@ function renderEvents() {
   var list = S.events.filter(inFilter).filter(function (e) { return !q || [e.name, e.company, e.email, e.event_location, e.event_type].join(" ").toLowerCase().indexOf(q) >= 0; });
   if (S.filter === "completed" || S.filter === "all") list.sort(function (a, b) { return (b.event_date || "").localeCompare(a.event_date || ""); });
   var chips = [["open", "Open " + open], ["new", "New " + (counts.new || 0)], ["upcoming", "Booked " + (counts.booked || 0)], ["completed", "Done " + (counts.completed || 0)], ["lost", "Lost"], ["all", "All"]];
-  $("#app").innerHTML = '<div class="layout"><div>' +
+  var viewsw = '<div class="viewsw" role="group" aria-label="View"><button type="button" data-v="list" aria-pressed="' + (S.view === "list") + '">List</button><button type="button" data-v="cal" aria-pressed="' + (S.view === "cal") + '">Calendar</button></div>';
+  if (S.view === "cal") { renderCalendar(list, chips, viewsw); return; }
+  $("#app").innerHTML = '<div class="layout"><div>' + viewsw +
     '<div class="chipsel">' + chips.map(function (c) { return '<button type="button" data-f="' + c[0] + '" aria-pressed="' + (S.filter === c[0]) + '">' + c[1] + '</button>'; }).join("") + '</div>' +
     '<input class="inp" id="q" placeholder="Search name, company, email, venue" value="' + esc(S.q) + '" style="margin-bottom:10px">' +
     '<div class="list" id="list">' + (list.map(function (e) {
@@ -284,9 +306,49 @@ function renderEvents() {
         (e.quote_amount ? '<span class="sub">' + money(e.quote_amount) + (e.event_lead_id ? ' · lead: ' + esc((S.staff.find(function (s) { return s.id === e.event_lead_id; }) || {}).name || "") : '') + '</span>' : '') + '</button>';
     }).join("") || '<div class="empty">Nothing here.</div>') + '</div></div>' +
     '<div id="detail">' + (S.cur ? '<div class="card"><p class="muted">Loading…</p></div>' : '<div class="card empty">Pick ' + (document.documentElement.classList.contains("nolist") ? 'a request from the list' : 'an event on the left') + '.</div>') + '</div></div>';
+  wireView();
   $$(".chipsel button").forEach(function (b) { b.addEventListener("click", function () { S.filter = b.dataset.f; renderEvents(); }); });
   $("#q").addEventListener("input", function () { S.q = this.value; var pos = this.selectionStart; renderEvents(); var qi = $("#q"); qi.focus(); qi.setSelectionRange(pos, pos); });
   $$("#list .item").forEach(function (b) { b.addEventListener("click", function () { S.cur = b.dataset.id; history.replaceState(null, "", "?id=" + S.cur); renderEvents(); if (window.innerWidth < 900) $("#detail").scrollIntoView({ behavior: "smooth" }); }); });
+  if (S.cur) loadDetail(S.cur);
+}
+
+function wireView() {
+  $$(".viewsw button").forEach(function (b) { b.addEventListener("click", function () { S.view = b.dataset.v; if (S.view === "cal" && S.filter === "open") S.filter = "all"; try { localStorage.setItem("mb_desk_view", S.view); } catch (e) {} renderEvents(); }); });
+}
+// Month calendar of events. Uses the same status chips and search as the list.
+function renderCalendar(list, chips, viewsw) {
+  if (!S.calMonth) S.calMonth = today().slice(0, 7);
+  var y = +S.calMonth.slice(0, 4), m = +S.calMonth.slice(5, 7) - 1;
+  var first = new Date(y, m, 1), start = new Date(y, m, 1 - first.getDay());
+  var byDay = {}; list.forEach(function (e) { if (e.event_date) (byDay[e.event_date] = byDay[e.event_date] || []).push(e); });
+  Object.keys(byDay).forEach(function (k) { byDay[k].sort(function (a, b) { return (a.service_start || "").localeCompare(b.service_start || ""); }); });
+  var iso = function (d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  var t = today(), cells = "";
+  for (var i = 0; i < 42; i++) {
+    var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), k = iso(d);
+    if (i === 35 && d.getMonth() !== m) break;   // drop an empty 6th week
+    cells += '<div class="calday' + (d.getMonth() !== m ? ' out' : '') + (k === t ? ' today' : '') + '"><span class="n">' + d.getDate() + '</span>' +
+      (byDay[k] || []).map(function (e) {
+        var label = (e.service_start ? tm(e.service_start) + ' ' : '') + (e.company || e.name);
+        return '<button type="button" class="calev ' + e.status + '" data-id="' + e.id + '" aria-current="' + (S.cur === e.id) + '" title="' + esc(label + ' · ' + LABEL[e.status] + ' · ' + (e.headcount || '') + ' guests') + '"><span class="tx">' + esc(label) + '</span></button>';
+      }).join("") + '</div>';
+  }
+  var title = first.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  var n = list.filter(function (e) { return (e.event_date || "").slice(0, 7) === S.calMonth; }).length;
+  $("#app").innerHTML = '<div class="layout calmode"><div>' + viewsw +
+    '<div class="chipsel">' + chips.map(function (c) { return '<button type="button" data-f="' + c[0] + '" aria-pressed="' + (S.filter === c[0]) + '">' + c[1] + '</button>'; }).join("") + '</div>' +
+    '<div class="cal"><div class="calhead"><button type="button" data-m="-1" aria-label="Previous month">‹</button><h3>' + title + ' <span class="muted" style="font-size:13px;font-weight:600">' + n + ' event' + (n === 1 ? '' : 's') + '</span></h3>' +
+    (S.calMonth !== t.slice(0, 7) ? '<button type="button" data-m="0">Today</button>' : '') + '<button type="button" data-m="1" aria-label="Next month">›</button></div>' +
+    '<div class="calgrid">' + ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(function (x) { return '<div class="dow">' + x + '</div>'; }).join("") + cells + '</div>' +
+    '<div class="callegend">' + ["new", "contacted", "quoted", "booked", "completed"].map(function (k) { return '<span class="st ' + k + '">' + LABEL[k] + '</span>'; }).join("") + '</div></div></div>' +
+    '<div id="detail">' + (S.cur ? '<div class="card"><p class="muted">Loading…</p></div>' : '<div class="card empty">Pick an event on the calendar.</div>') + '</div></div>';
+  wireView();
+  $$(".chipsel button").forEach(function (b) { b.addEventListener("click", function () { S.filter = b.dataset.f; renderEvents(); }); });
+  $$(".calhead button").forEach(function (b) { b.addEventListener("click", function () {
+    var dd = +b.dataset.m; if (!dd) { S.calMonth = t.slice(0, 7); } else { var x = new Date(y, m + dd, 1); S.calMonth = x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0"); }
+    renderEvents(); }); });
+  $$(".calev").forEach(function (b) { b.addEventListener("click", function () { S.cur = b.dataset.id; history.replaceState(null, "", "?id=" + S.cur); renderEvents(); $("#detail").scrollIntoView({ behavior: "smooth" }); }); });
   if (S.cur) loadDetail(S.cur);
 }
 
@@ -791,11 +853,40 @@ function addonRow(a) {
 })();
 </script>
 <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
-    });
-  }
+  (function () {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function (e) { console.warn('SW registration failed', e); });
+      });
+    }
+    var installed = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (!installed) return;
+    var SAME_SITE = [location.origin, 'https://salt-city-coffee-tools.netlify.app'];
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      var url;
+      try { url = new URL(a.getAttribute('href'), location.href); } catch (err) { return; }
+      if (SAME_SITE.indexOf(url.origin) === -1) return;
+      if (a.hasAttribute('download')) return;
+      e.preventDefault();
+      location.href = url.pathname + url.search + url.hash;
+    }, true);
+    var isHome = location.pathname === '/' || location.pathname === '/index.html' || location.pathname === '/index';
+    if (!isHome) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = '← Back';
+      b.setAttribute('aria-label', 'Go back');
+      b.style.cssText = 'position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:99999;' +
+        'background:#244A71;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;' +
+        'box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer;';
+      b.onclick = function () { if (history.length > 1) history.back(); else location.href = '/'; };
+      document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(b); });
+      if (document.readyState !== 'loading') document.body.appendChild(b);
+    }
+  })();
 </script>
 </body>
 </html>
