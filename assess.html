@@ -75,7 +75,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .beh:first-of-type{border-top:none}
 .beh .t{font-weight:600}
 .beh .d{font-size:14px;color:var(--muted);margin-top:-6px}
-.levels{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.levels{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .levels button{font:inherit;font-size:12.5px;font-weight:600;line-height:1.15;padding:10px 4px;min-height:52px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .levels button .n{font-family:var(--label);font-size:15px}
 .levels button[aria-pressed="true"][data-v="1"]{background:var(--l1);border-color:var(--l1);color:var(--l1-fg)}
@@ -408,10 +408,10 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const CD_ROLES = ["gm","location_manager","production_manager","bookkeeper","coo","ceo","cbo"];
 const FULL = ["coo","ceo","cbo","production_manager"];
 const LEVELS=[
-  {v:1,name:"Comprehension",desc:"Can explain the why; not yet shown on the floor. Needs a real example in the note."},
-  {v:2,name:"Demonstration",desc:"Has done it, with support or once"},
-  {v:3,name:"Consistency",desc:"Does it repeatedly under real conditions. This is Met."},
-  {v:4,name:"Multiplication",desc:"Does it and teaches it. Needs a real example in the note."}
+  /* 3-step scale (Dec 2026): stored as 1 / 3 / 4 so "3+ = Met" and Barista 1 rules stay the same. */
+  {v:1,n:1,name:"Learning",desc:"Learning it: understands the why, not yet doing it consistently. Add a real example in the note."},
+  {v:3,n:2,name:"Doing",desc:"Does it consistently under real conditions. This is Met."},
+  {v:4,n:3,name:"Leading",desc:"Does it and teaches it to others. Add a real example in the note."}
 ];
 const PILLARS=[
   {key:"lead",name:"Leadership",short:"L",q:"Can I inspire exceptional performance?",items:[
@@ -513,13 +513,13 @@ function status(id){
 
 /* ---------- form ---------- */
 function buildForm(){
-  $("key").innerHTML=LEVELS.map(l=>`<div><span class="sw" style="background:var(--l${l.v})"></span><span><b>${l.v} · ${l.name}</b><br><span class="muted">${l.desc}</span></span></div>`).join("");
+  $("key").innerHTML=LEVELS.map(l=>`<div><span class="sw" style="background:var(--l${l.v})"></span><span><b>${l.n} · ${l.name}</b><br><span class="muted">${l.desc}</span></span></div>`).join("");
   $("pillars").innerHTML=PILLARS.map((p,pi)=>`
     <section class="pillar" aria-labelledby="ph-${p.key}">
       <div class="pillar-head"><span class="num">Pillar ${pi+1} of 3</span><h3 id="ph-${p.key}">${p.name}</h3><p>${p.q}</p></div>
       ${p.items.map(i=>`<div class="beh" id="beh-${i.k}">
         <div class="t" id="bt-${i.k}">${i.t}</div><div class="d">${i.d}</div>
-        <div class="levels" role="group" aria-labelledby="bt-${i.k}">${LEVELS.map(l=>`<button type="button" data-k="${i.k}" data-v="${l.v}" aria-pressed="false"><span class="n">${l.v}</span>${l.name}</button>`).join("")}</div>
+        <div class="levels" role="group" aria-labelledby="bt-${i.k}">${LEVELS.map(l=>`<button type="button" data-k="${i.k}" data-v="${l.v}" aria-pressed="false"><span class="n">${l.n}</span>${l.name}</button>`).join("")}</div>
       </div>`).join("")}
       <div class="notefield field"><label class="lbl" for="note-${p.key}">${p.name} notes <span id="noteh-${p.key}">(optional)</span></label><textarea id="note-${p.key}" placeholder="What did you see? What should they work on?"></textarea></div>
     </section>`).join("");
@@ -599,7 +599,7 @@ function fillAssessors(cafeId){
 function selectPerson(id){
   form=blankForm(); form.staffId=id;
   const last=(assess[id]||[])[0];
-  if(last){Object.entries(last.ratings||{}).forEach(([k,v])=>form.ratings[k]=Number(v));form.notes={...form.notes,...(last.notes||{})};form.checks={...form.checks,...(last.checks||{})}}
+  if(last){Object.entries(last.ratings||{}).forEach(([k,v])=>form.ratings[k]=Number(v)===2?1:Number(v));form.notes={...form.notes,...(last.notes||{})};form.checks={...form.checks,...(last.checks||{})}}
   document.querySelectorAll(".beh.missing").forEach(x=>x.classList.remove("missing"));
   paintForm(); renderMyList();
 }

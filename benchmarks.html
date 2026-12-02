@@ -287,7 +287,7 @@ function render(){
     h += `<p class="note">${ro ? 'View only: editing is for the COO, CEO, CBO and Production Manager.' : 'Edit the wording, order or approval. Ratings are saved under each key, so keys can’t be changed. Unapproved benchmarks are hidden from assessments.'}${rr ? ` ${esc(rr.display_name)}: rated by ${esc(rr.rated_by)}, ${rr.floor_days_per_level} days minimum per level.` : ''}</p>`;
     for (const lvl of [1, 2, 3]) {
       const title = `${ROLES.find(r => r[0] === S.role)[1]} ${lvl}`;
-      h += `<div class="lvl"><h2>${esc(title)}</h2><span class="rule">Met = all 3 in a competency rated 3+ · level earned = Met in all three + ${rr ? rr.floor_days_per_level : '?'} days${lvl === 3 && rr ? ` + gate: ${esc(rr.gate_title)}` : ''}</span></div><div class="grid">`;
+      h += `<div class="lvl"><h2>${esc(title)}</h2><span class="rule">Met = all 3 in a competency at Doing or Leading · level earned = Met in all three + ${rr ? rr.floor_days_per_level : '?'} days${lvl === 3 && rr ? ` + gate: ${esc(rr.gate_title)}` : ''}</span></div><div class="grid">`;
       for (const [c, cl] of COMPS) {
         const items = S.bm.filter(b => b.role_track === S.role && b.level === lvl && b.competency === c).sort((a, b) => (val(a.key,'sort') ?? 0) - (val(b.key,'sort') ?? 0));
         h += `<div class="comp ${c}"><h3>${cl}</h3>${items.map(b => bmHtml(b, ro)).join('') || '<div class="muted" style="font-size:13px;margin-bottom:8px">None yet.</div>'}`;

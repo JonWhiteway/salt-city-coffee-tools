@@ -237,31 +237,34 @@ async function init(){
   (data || []).forEach(r => { const l = lastBy[r.staff_id];
     const due = l ? (l.template_notes?.next_due ? new Date(l.template_notes.next_due + 'T12:00') : new Date(new Date(l.occurred_at).getTime() + 42 * 864e5)) : null;
     r.coach_last = l ? l.occurred_at : null; r.coach_due = due; r.coach_needed = !due || due <= new Date(today.getTime() + 7 * 864e5); });
+  // 90-day leader plans in progress
+  const { data: probs } = ids.length ? await sb.from('leader_probations').select('staff_id,start_date').eq('status', 'active').in('staff_id', ids) : { data: [] };
+  (probs || []).forEach(pr => { const r = (data || []).find(x => x.staff_id === pr.staff_id); if (r) r.prob_day = Math.max(1, Math.floor((new Date() - new Date(pr.start_date + 'T12:00')) / 864e5) + 1); });
   ROWS = (data || []).sort((a, b) => (b.ready - a.ready) || (ORDER[a.role_track] - ORDER[b.role_track]) || (b.level - a.level) || a.name.localeCompare(b.name));
   const locs = [...new Set(ROWS.flatMap(r => (r.locations || '').split(', ').filter(Boolean)))].sort();
   $('#fLoc').innerHTML = '<option value="">All cafés</option>' + locs.map(l => `<option>${esc(l)}</option>`).join('');
-  const f = new URLSearchParams(location.search).get('f'); if (['ready','stuck','overdue','waiting','coach'].includes(f)) F = f;
+  const f = new URLSearchParams(location.search).get('f'); if (['ready','stuck','overdue','waiting','coach','prob'].includes(f)) F = f;
   render();
 }
 function filtered(ignoreF){
   const q = $('#q').value.trim().toLowerCase(), loc = $('#fLoc').value, tr = $('#fTrack').value;
   return ROWS.filter(r => (!q || r.name.toLowerCase().includes(q)) && (!loc || (r.locations || '').split(', ').includes(loc)) && (!tr || r.role_track === tr)
-    && (ignoreF || F === 'all' || (F === 'ready' && r.ready) || (F === 'overdue' && r.overdue) || (F === 'coach' && r.coach_needed) || (F === 'waiting' && r.gate_status === 'awaiting_second') || (F === 'stuck' && !r.ready && r.stuck.length && !r.overdue)));
+    && (ignoreF || F === 'all' || (F === 'ready' && r.ready) || (F === 'overdue' && r.overdue) || (F === 'coach' && r.coach_needed) || (F === 'prob' && r.prob_day) || (F === 'waiting' && r.gate_status === 'awaiting_second') || (F === 'stuck' && !r.ready && r.stuck.length && !r.overdue)));
 }
 function render(){
   const base = filtered(true);
   const st = [['all', 'Everyone', base.length], ['ready', 'Ready for next role', base.filter(r => r.ready).length], ['stuck', 'Working on a level', base.filter(r => !r.ready && r.stuck.length && !r.overdue).length],
-    ['overdue', 'Overdue for a rating', base.filter(r => r.overdue).length], ['waiting', 'Test needs 2nd signature', base.filter(r => r.gate_status === 'awaiting_second').length], ['coach', 'Coaching due this week', base.filter(r => r.coach_needed).length]];
+    ['overdue', 'Overdue for a rating', base.filter(r => r.overdue).length], ['waiting', 'Test needs 2nd signature', base.filter(r => r.gate_status === 'awaiting_second').length], ['coach', 'Coaching due this week', base.filter(r => r.coach_needed).length], ['prob', 'On a 90-day plan', base.filter(r => r.prob_day).length]];
   $('#stats').innerHTML = st.map(([k, l, n]) => `<div class="stat" role="button" tabindex="0" data-f="${k}" aria-pressed="${F === k}"><b>${n}</b><span>${l}</span></div>`).join('');
   const list = filtered();
   if (!list.length) { $('#rows').innerHTML = '<div class="empty">No one matches.</div>'; return; }
-  $('#rows').innerHTML = `<div class="row head"><span>Name</span><span>Level</span><span>Below 3 at the level they're on</span><span>Last rated · coached</span><span>Status</span></div>` +
+  $('#rows').innerHTML = `<div class="row head"><span>Name</span><span>Level</span><span>Still Learning at their level</span><span>Last rated · coached</span><span>Status</span></div>` +
     list.map(r => `<a class="row" href="progress.html?staff=${r.staff_id}">
       <span class="nm"><b>${esc(r.name)}</b><span>${esc(r.job_title || TRACK[r.role_track])}${r.locations ? ' · ' + esc(r.locations) : ''}</span></span>
       <span><span class="lv">${r.level ? esc(TRACK[r.role_track]) + ' ' + r.level : 'Not yet ' + esc(TRACK[r.role_track]) + ' 1'}</span><br><span class="small">${r.level >= 3 ? 'All levels earned' : 'Working on ' + r.working_level}</span></span>
-      <span class="stuck">${r.level >= 3 ? '<span class="small">—</span>' : r.stuck.length ? r.stuck.slice(0, 4).map(s => `<span class="chip" title="${esc(s.title)}">${esc(s.key)} ${s.rating ? '· ' + s.rating : '· unrated'}</span>`).join('') + (r.stuck.length > 4 ? ` <span class="small">+${r.stuck.length - 4} more</span>` : '') : (r.role_track === 'barista' && r.working_level === 1 ? '<span class="small">All 9 at 3+; finishing the Barista 1 tests and checklist</span>' : '<span class="small">All 9 at 3+; waiting on minimum time</span>')}</span>
+      <span class="stuck">${r.level >= 3 ? '<span class="small">—</span>' : r.stuck.length ? r.stuck.slice(0, 4).map(s => `<span class="chip" title="${esc(s.title)}">${esc(s.key)} ${s.rating ? '· ' + (s.rating <= 2 ? 'Learning' : 'Doing') : '· unrated'}</span>`).join('') + (r.stuck.length > 4 ? ` <span class="small">+${r.stuck.length - 4} more</span>` : '') : (r.role_track === 'barista' && r.working_level === 1 ? '<span class="small">All 9 at 3+; finishing the Barista 1 tests and checklist</span>' : '<span class="small">All 9 at 3+; waiting on minimum time</span>')}</span>
       <span class="small">${fmtD(r.last_rated_at)}<br>${r.coach_last ? 'Coached ' + fmtD(r.coach_last) : 'Not coached yet'}</span>
-      <span>${r.ready ? '<span class="chip ready">Ready</span>' : ''}${r.overdue ? '<span class="chip over">Overdue</span>' : ''}${r.coach_needed ? `<span class="chip wait">${r.coach_due ? (r.coach_due < new Date() ? 'Coaching overdue' : 'Coaching due') : 'Needs first coaching'}</span>` : ''}${r.gate_status === 'awaiting_second' ? '<span class="chip wait">2nd signature</span>' : ''}${r.level >= 3 && r.gate_status === 'none' ? '<span class="chip wait">Test not signed</span>' : ''}</span></a>`).join('');
+      <span>${r.ready ? '<span class="chip ready">Ready</span>' : ''}${r.prob_day ? `<span class="chip ${r.prob_day >= 80 ? 'over' : 'wait'}">90-day plan · ${r.prob_day > 90 ? 'decision overdue' : 'day ' + r.prob_day}</span>` : ''}${r.overdue ? '<span class="chip over">Overdue</span>' : ''}${r.coach_needed ? `<span class="chip wait">${r.coach_due ? (r.coach_due < new Date() ? 'Coaching overdue' : 'Coaching due') : 'Needs first coaching'}</span>` : ''}${r.gate_status === 'awaiting_second' ? '<span class="chip wait">2nd signature</span>' : ''}${r.level >= 3 && r.gate_status === 'none' ? '<span class="chip wait">Test not signed</span>' : ''}</span></a>`).join('');
 }
 document.addEventListener('click', e => { const s = e.target.closest('[data-f]'); if (s) { F = s.dataset.f; render(); } });
 ['q', 'fLoc', 'fTrack'].forEach(id => document.getElementById(id).addEventListener('input', render));
