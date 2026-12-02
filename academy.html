@@ -239,6 +239,15 @@ details.card.emp-convo .emp-convo-body{ padding:4px 22px 20px; }
 .l360-card{ display:flex; justify-content:space-between; align-items:center; gap:16px; border-left:4px solid var(--care-700); }
 .l360-card .emp-btn{ margin-top:0; text-decoration:none; white-space:nowrap; }
 .l360-card .emp-btn.ghost{ display:inline-block; padding:10px 16px; border-radius:8px; }
+.steps-card h2{ margin-bottom:4px; }
+.step-row{ display:flex; justify-content:space-between; align-items:center; gap:14px; padding:12px 0; border-top:1px solid var(--line); }
+.step-row:first-of-type{ border-top:none; }
+.step-row .st-t{ font-weight:700; color:var(--ink); }
+.step-row .st-s{ font-size:12.5px; color:var(--muted); margin-top:2px; }
+.step-row .emp-btn{ margin-top:0; text-decoration:none; white-space:nowrap; display:inline-block; }
+.st-chip{ display:inline-block; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; padding:2px 8px; border-radius:999px; margin-left:6px; vertical-align:2px; background:#EEE; color:#777; }
+.st-chip.ok{ background:var(--green-tint); color:var(--green); }
+.st-chip.due{ background:#FBEFD2; color:#8A5D00; }
 .l360-title{ font-family:'Oswald',sans-serif; font-size:20px; font-weight:700; color:var(--lead-700); text-transform:uppercase; margin:2px 0 4px; }
 .l360-card .emp-note a{ color:var(--care-700); font-weight:600; }
 @media (max-width:820px){ .l360-card{ flex-direction:column; align-items:flex-start; } }
@@ -620,7 +629,7 @@ const ATT_EVENTS = {
   callout_under_4h:{ label:"Call-out, under 4 hours' notice", pts:2 }, ncns:{ label:'No-call/no-show', pts:4 },
 };
 const DOW = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-let empTab = 'overview';
+let empTab = (() => { const t = new URLSearchParams(location.search).get('tab'); return ['overview','compliance','docs','growth','coaching','attendance','pip','requests'].includes(t) ? t : 'overview'; })();
 let empData = null;   // everything the tabs render from
 let empMe = null;     // academy-me profile response
 
@@ -704,7 +713,7 @@ async function renderEmployeeView(){
     sb.from('staff_hours_log').select('*').eq('staff_id', me).order('period_start'),
     sb.from('attendance_points').select('*').eq('staff_id', me).order('occurred_on', { ascending:false }),
     sb.from('pips').select('*').eq('staff_id', me).order('start_date', { ascending:false }),
-    sb.from('academy_content').select('*, academy_progress!left(completed_at, staff_id)').eq('is_active', true).eq('role_track', staffTrack(currentProfile)).order('sort_order'),
+    sb.from('academy_content').select('*, academy_progress!left(completed_at, completed_via, staff_id)').eq('is_active', true).eq('role_track', staffTrack(currentProfile)).order('sort_order'),
     sb.from('leadership_360s').select('id,kind,cycle,status,self_submitted_at,created_at,released_at').eq('subject_staff_id', me).neq('status', 'cancelled').order('created_at', { ascending:false }),
   ]);
   const pipIds = (pips || []).map(p => p.id);
@@ -717,9 +726,15 @@ async function renderEmployeeView(){
   const { data: trTracks } = await sb.from('training_tracks').select('id,start_date,status').eq('staff_id', me).order('created_at', { ascending:false }).limit(1);
   const trTrack = trTracks && trTracks[0];
   const trDays = trTrack ? ((await sb.from('training_days').select('stage,verified_at,scheduled_on').eq('track_id', trTrack.id)).data || []) : [];
+  // Academy steps: DiSC profile (everyone) and the scored 30/60/90 quizzes (team members).
+  const [{ data: discRows }, { data: quizAttempts }, { data: quizTests }] = await Promise.all([
+    sb.from('disc_profiles').select('id,region,taken_at').eq('staff_id', me).order('taken_at', { ascending:false }).limit(1),
+    sb.from('academy_quiz_attempts').select('quiz_key,submitted_at,score,passed').eq('staff_id', me).not('submitted_at', 'is', null).order('submitted_at', { ascending:false }),
+    sb.from('barista_refresh_tests').select('test_key,passed_on,score,note').eq('staff_id', me),
+  ]);
   const gm360Score = currentProfile.role === 'gm'
     ? (await sb.rpc('gm360_scorecard', { p_staff: me })).data : null;
-  empData = { training: trTrack ? { track: trTrack, days: trDays } : null, gm360Score, l360s:l360s || [], status:status || [], coaching:coaching || [], hoursLog:hoursLog || [], points:points || [], pips:pips || [], checkins:checkins || [], content:content || [],
+  empData = { disc: (discRows || [])[0] || null, quizAttempts: quizAttempts || [], quizTests: quizTests || [], training: trTrack ? { track: trTrack, days: trDays } : null, gm360Score, l360s:l360s || [], status:status || [], coaching:coaching || [], hoursLog:hoursLog || [], points:points || [], pips:pips || [], checkins:checkins || [], content:content || [],
               names:Object.fromEntries((managers || []).map(m => [m.id, m.name])) };
 
   el.innerHTML = `
@@ -850,6 +865,7 @@ function empOverview(){
   }).join('') + gm360ScoreCard(empData.gm360Score);
   return `
     ${acProgCard()}
+    ${academyStepsNudge()}
     ${shptOverviewCard()}
     ${supvOverviewCard()}
     ${docsOverviewCard()}
@@ -900,6 +916,8 @@ function empGrowth(){
   const incomplete = empData.content.filter(c => !(mine(c) && mine(c).completed_at));
   const next = incomplete.find(c => c.competency === behind) || incomplete[0];
   return `
+    ${devGoalsCard()}
+    ${academyStepsCard()}
     ${beginnerCard()}
     <div class="grid2">
       <div class="card">
@@ -922,10 +940,83 @@ function empGrowth(){
         const done = mine(c) && mine(c).completed_at;
         return `<div class="content-row">
           <div style="cursor:pointer;" onclick="openContentViewModal('${c.id}')"><div class="ctitle">${escapeHtml(c.title)}</div><div class="cmeta">${COMPETENCY_LABELS[c.competency]} L${c.level} &middot; ${c.estimated_minutes || '?'} min</div></div>
-          <button class="cbtn ${done ? 'done' : ''}" onclick="markComplete('${c.id}', this)">${done ? '✓ Done' : 'Mark Complete'}</button>
+          <button class="cbtn ${done ? 'done' : ''}" onclick="markComplete('${c.id}', this)">${done ? (mine(c).completed_via === 'in_person' ? '✓ In person' : '✓ Done') : 'Mark Complete'}</button>
         </div>`;
       }).join('') || '<div class="emp-empty">No content assigned to your role yet.</div>'}
     </div>`;
+}
+
+/* ---------------- Academy steps: DiSC profile + scored quizzes (Dec 2026) ----------------
+   DiSC: everyone takes it themselves at disc.html?self=1; it saves to disc_profiles and shows on their
+   Command Deck profile. Quizzes (quiz.html?q=): team members only. Trainees get the 60-day quiz after
+   their Day 30 approval and the 90-day quiz after Day 60; everyone else (the Barista refresh) gets all three.
+   80% passes and records the test; a miss can be retaken after 24 hours. */
+const QUIZ_STEPS = [['q30','30-day quiz','Foundations: our story, values, customer care, Coffee 101, allergens'],['q60','60-day quiz','Menu and drink builds'],['q90','90-day quiz','Coffee, brewing and espresso']];
+function quizState(k){
+  const tr = empData.training, onTrack = tr && ['active','paused'].includes(tr.track.status);
+  const verified = st => !!(tr && tr.days.some(d => d.stage === st && d.verified_at));
+  if (onTrack && k === 'q30') return null;                       // new hires do the Day 30 drink approval instead
+  const locked = onTrack && ((k === 'q60' && !verified('a30')) || (k === 'q90' && !verified('q60')));
+  const tries = empData.quizAttempts.filter(a => a.quiz_key === k);
+  const best = tries.filter(a => a.passed).sort((a, b) => b.score - a.score)[0];
+  const test = empData.quizTests.find(t => t.test_key === k);
+  const last = tries[0];
+  const retakeAt = last && !last.passed && !best ? new Date(new Date(last.submitted_at).getTime() + 24 * 3600e3) : null;
+  return { locked, best, test, last, retakeAt: retakeAt && retakeAt > new Date() ? retakeAt : null, lockMsg: k === 'q60' ? 'Opens after your Day 30 approval' : 'Opens after your Day 60 is verified' };
+}
+function quizRow([k, label, sub]){
+  const q = quizState(k); if (!q) return '';
+  const ro = window.__viewAs;
+  const when = d => new Date(d).toLocaleString([], { weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+  let chip, note, btn = '';
+  if (q.best || q.test) {
+    chip = `<span class="st-chip ok">✓ Passed</span>`;
+    note = q.best ? `${Math.round(q.best.score)}% on ${eFmt(q.best.submitted_at)}` : `Recorded by your manager${q.test.score != null ? ` · ${Math.round(q.test.score)}%` : ''} on ${eFmt(q.test.passed_on)}`;
+    if (!ro) btn = `<a class="emp-btn ghost" href="quiz.html?q=${k}">Practice again</a>`;
+  } else if (q.locked) {
+    chip = `<span class="st-chip">Locked</span>`; note = q.lockMsg;
+  } else if (q.retakeAt) {
+    chip = `<span class="st-chip due">Retake soon</span>`; note = `Last try ${Math.round(q.last.score)}%. You can retake it ${when(q.retakeAt)}.`;
+  } else {
+    chip = `<span class="st-chip due">To do</span>`;
+    note = q.last ? `Last try ${Math.round(q.last.score)}%. 80% passes.` : `${sub}. 80% passes.`;
+    if (!ro) btn = `<a class="emp-btn" href="quiz.html?q=${k}">${q.last ? 'Retake quiz' : 'Take quiz'} →</a>`;
+  }
+  return `<div class="step-row"><div><div class="st-t">${label}${chip}</div><div class="st-s">${note}</div></div>${btn}</div>`;
+}
+const DISC_ANIMAL = {D:['🦁','Lion'],i:['🦦','Otter'],S:['🐕','Golden Retriever'],C:['🦫','Beaver']};
+function discAnimal(r){ if (!r) return '✓ Done'; const k = c => c === 'i' || c === 'I' ? 'i' : c.toUpperCase(); const m = DISC_ANIMAL[k(r[0])]; return m ? `${m[0]} ${m[1]} · ${escapeHtml(r)}` : escapeHtml(r); }
+function discRow(){
+  const d = empData.disc, ro = window.__viewAs;
+  if (d) return `<div class="step-row"><div><div class="st-t">DiSC style profile<span class="st-chip ok" style="text-transform:none">${discAnimal(d.region)}</span></div><div class="st-s">Taken ${eFmt(d.taken_at)}. Your managers see it on your profile.</div></div>${ro ? '' : `<a class="emp-btn ghost" href="disc.html?self=1#report">Open my report</a>`}</div>`;
+  return `<div class="step-row"><div><div class="st-t">DiSC style profile<span class="st-chip due">To do</span></div><div class="st-s">28 quick choices, about 10 minutes. Learn how you like to work and lead.</div></div>${ro ? '' : `<a class="emp-btn" href="disc.html?self=1">Start →</a>`}</div>`;
+}
+function devGoalsCard(){
+  const c = empData.coaching.find(x => x.conversation_type === 'benchmark_coaching');
+  if (!c) return '';
+  const n = c.template_notes || {}, goals = (n.goals || []).filter(g => g.text);
+  const who = c.manager_staff_id && empData.names[c.manager_staff_id];
+  return `<div class="card steps-card" style="border-left:4px solid var(--craft-700);"><h2>My Development Goals</h2>
+    <div class="emp-note">From your 6-week coaching on ${eFmt(c.occurred_at)}${who ? ` with ${escapeHtml(who)}` : ''}${n.next_due ? ` · next coaching ${eFmt(n.next_due)}` : ''}</div>
+    ${goals.length ? `<ol class="emp-top3">${goals.map(g => `<li>${escapeHtml(g.text)}</li>`).join('')}</ol>` : ''}
+    <a class="emp-btn ghost" style="display:inline-block; text-decoration:none; margin-top:10px;" href="progress.html">See my benchmarks →</a></div>`;
+}
+function academyStepsCard(){
+  const quizzes = currentProfile.role === 'team_member' ? QUIZ_STEPS.map(quizRow).join('') : '';
+  return `<div class="card steps-card"><h2>My Academy Steps</h2>${discRow()}${quizzes}</div>`;
+}
+function academyStepsNudge(){
+  const todo = [];
+  if (!empData.disc) todo.push('your DiSC profile');
+  if (currentProfile.role === 'team_member') QUIZ_STEPS.forEach(([k, label]) => { const q = quizState(k); if (q && !q.best && !q.test && !q.locked && !q.retakeAt) todo.push('the ' + label); });
+  if (!todo.length) return '';
+  const list = todo.length > 1 ? todo.slice(0, -1).join(', ') + ' and ' + todo[todo.length - 1] : todo[0];
+  return `<div class="card l360-card" style="border-left-color:var(--craft-700);">
+    <div><div class="emp-label" style="color:var(--craft-700);">Academy steps</div>
+      <div class="l360-title">${todo.length} step${todo.length > 1 ? 's' : ''} waiting for you</div>
+      <div class="emp-note">Take ${list}.</div></div>
+    <button class="emp-btn" onclick="empSwitch('growth')">See my steps →</button>
+  </div>`;
 }
 
 /* ---------------- Barista Beginner: first 90 days ---------------- */
@@ -957,7 +1048,7 @@ function empCoaching(){
       return `<details class="emp-convo" ${i === 0 ? 'open' : ''}>
         <summary><span><strong>${labelConvo(c.conversation_type)}</strong>${who ? ` with ${escapeHtml(who)}` : ''}</span><span class="emp-note">${eFmt(c.occurred_at)}</span></summary>
         <div class="emp-convo-body">
-          ${c.template_notes ? (c.conversation_type === 'writeup' ? renderWriteupNotes(c.template_notes) : render1on1Notes(c.template_notes)) : ''}
+          ${c.template_notes ? (c.conversation_type === 'benchmark_coaching' ? renderCoachNotes(c.template_notes) : c.conversation_type === 'writeup' ? renderWriteupNotes(c.template_notes) : render1on1Notes(c.template_notes)) : ''}
           ${c.notes ? `<div style="margin-top:6px;"><strong style="color:var(--ink);">Notes:</strong> ${escapeHtml(c.notes)}</div>` : ''}
           ${!c.template_notes && !c.notes ? '<span class="emp-note">No notes recorded.</span>' : ''}
         </div>
@@ -1329,7 +1420,7 @@ async function loadStaffProfile(staffId){
               <span>${labelConvo(c.conversation_type)}</span>
               <span class="fdate">${timeAgo(c.occurred_at)}</span>
             </div>
-            ${c.template_notes ? `<div style="margin-top:10px; font-size:12.5px; color:var(--ink-soft); line-height:1.6;">${c.conversation_type === 'writeup' ? renderWriteupNotes(c.template_notes) : render1on1Notes(c.template_notes)}</div>` : ''}
+            ${c.template_notes ? `<div style="margin-top:10px; font-size:12.5px; color:var(--ink-soft); line-height:1.6;">${c.conversation_type === 'benchmark_coaching' ? renderCoachNotes(c.template_notes) : c.conversation_type === 'writeup' ? renderWriteupNotes(c.template_notes) : render1on1Notes(c.template_notes)}</div>` : ''}
           </div>
         `).join('') : `<div style="color:var(--muted); font-size:13px;">No coaching conversations logged yet.</div>`}
       </div>
@@ -2230,8 +2321,13 @@ function renderWriteupNotes(n){
     + `<div><strong style="color:var(--ink);">Next step if there's no progress:</strong> write-up 2 and a performance improvement plan.</div>`
     + row('Your comments', n.employee_comments) + row('Status', out + (n.outcome_on ? ' · ' + d(n.outcome_on) : ''));
 }
+// 6-week benchmark coaching (progress.html): development goals + next date
+function renderCoachNotes(n){
+  const goals = (n.goals || []).filter(g => g.text);
+  return `${goals.length ? `<div><strong>Development goals</strong><ul style="margin:4px 0 0; padding-left:18px;">${goals.map(g => `<li>${escapeHtml(g.text)}</li>`).join('')}</ul></div>` : ''}${n.next_due ? `<div style="margin-top:6px;">Next coaching: ${eFmt(n.next_due)}</div>` : ''}`;
+}
 function labelConvo(type){
-  const map = { '1-1':'1-1 Conversation', 'writeup':'Write-up (corrective step 1)', '360':'360 Assessment', 'walkthrough_audit_review':'Audit Trend Review', 'pulse_survey_followup':'Pulse Survey Follow-Up' };
+  const map = { 'benchmark_coaching':'6-Week Benchmark Coaching', '1-1':'1-1 Conversation', 'writeup':'Write-up (corrective step 1)', '360':'360 Assessment', 'walkthrough_audit_review':'Audit Trend Review', 'pulse_survey_followup':'Pulse Survey Follow-Up' };
   return map[type] || type;
 }
 function timeAgo(dateStr){

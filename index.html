@@ -1646,6 +1646,7 @@ body::before{display:none !important;}
       <ul class="nav-list">
         <li><button class="nav-item lm-nav" data-lmview="teamdev"><span class="nav-dot"></span>Team Development</button></li>
         <li class="lm-only-readiness"><a class="nav-item nav-link" href="readiness.html" title="Who's ready for the next role, who's stuck, who's overdue"><span class="nav-dot"></span>Academy Readiness <span class="nav-ext">↗</span></a></li>
+        <li class="lm-only-readiness"><a class="nav-item nav-link" href="sessions.html" title="Log in-person Academy sessions and who attended"><span class="nav-dot"></span>Academy Sessions <span class="nav-ext">↗</span></a></li>
         <li><button class="nav-item lm-nav" data-lmview="scheduling"><span class="nav-dot"></span>Scheduling</button></li>
       </ul>
       <div class="nav-group-label">Events</div>
@@ -1698,6 +1699,7 @@ body::before{display:none !important;}
       <li class="exec-only"><button class="nav-item" data-section="academy"><span class="nav-dot"></span>Academy Engagement</button></li>
       <li class="exec-only"><a class="nav-item nav-link" href="benchmarks.html" title="Edit the Academy benchmarks and role rules"><span class="nav-dot"></span>Academy Benchmarks <span class="nav-ext">↗</span></a></li>
       <li><a class="nav-item nav-link" href="readiness.html" title="Who's ready for the next role, who's stuck, who's overdue for a rating"><span class="nav-dot"></span>Academy Readiness <span class="nav-ext">↗</span></a></li>
+      <li><a class="nav-item nav-link" href="sessions.html" title="Log in-person Academy sessions and who attended"><span class="nav-dot"></span>Academy Sessions <span class="nav-ext">↗</span></a></li>
       <li><a class="nav-item nav-link" href="hr-cases.html" title="Confidential harassment & discrimination complaints sent to you"><span class="nav-dot"></span>Complaints <span id="hc-nav-count" class="chip critical" style="display:none; margin-left:6px; padding:1px 7px;"></span></a></li>
     </ul>
     </div>
@@ -1724,6 +1726,7 @@ body::before{display:none !important;}
         </span>
         <span class="asof" id="topbar-asof">As of —</span>
         <button class="btn ghost sm" id="topbar-lmgm-link" type="button" style="white-space:nowrap;" title="Jump to your LM / GM / PM / Bookkeeper portal">LM &amp; GM Portal →</button>
+        <a class="btn sm ftw-nav" id="topbar-focus-link" href="focus.html" style="white-space:nowrap;display:none;background:#F2A900;color:#284A70;border-color:#F2A900;font-weight:700;" title="Your Big 3, rocks, action items and today's summary">Focus to Win →</a>
         <a class="btn ghost sm" id="topbar-academy-link" href="academy.html" style="white-space:nowrap;" hidden>Academy →</a>
         <button class="btn ghost sm" id="global-sign-out-btn" type="button" hidden>Sign out</button>
       </div>
@@ -7494,9 +7497,19 @@ async function nmSave(force){
 document.addEventListener("click", e => { if(e.target.closest("#nm-add-btn")) nmOpen(); });
 
 /* ---------------- Profile ---------------- */
+/* DiSC: the person's latest self-assessment (disc_profiles), read-only report at disc.html?staff= */
+async function discProfFill(staffId){
+  const { data, error } = await sb.from("disc_profiles").select("region,taken_at").eq("staff_id", staffId).order("taken_at", { ascending:false }).limit(1);
+  const el = document.getElementById("disc-prof"); if(!el) return;
+  const p = data && data[0];
+  el.innerHTML = error ? `<span class="muted">Not available</span>`
+    : p ? `<span class="ac-title" style="text-transform:none">${(() => { const A = {D:['🦁','Lion'],i:['🦦','Otter'],S:['🐕','Golden Retriever'],C:['🦫','Beaver']}, r = p.region || "", m = r ? A[r[0] === "i" || r[0] === "I" ? "i" : r[0].toUpperCase()] : null; return m ? m[0] + " " + m[1] + " · " + lmEsc(r) : lmEsc(r || "Done"); })()}</span> taken ${lmFmtDate(String(p.taken_at).slice(0,10))} · <a href="disc.html?staff=${encodeURIComponent(staffId)}" target="_blank" rel="noopener">Open report ↗</a>`
+    : `<span class="muted">Not taken yet. They take it in the Academy (Growth → My Academy Steps).</span>`;
+}
 function tdOpenProfile(staffId){
   const locId = currentDetailLocId, m = (tdTeam[locId]?.members || []).find(x => x.staff_id === staffId);
   if(!m) return;
+  setTimeout(() => discProfFill(staffId), 0);
   const d = tdData[locId] || {}, h = (d.hr||{})[staffId] || {}, t = lmToday();
   const lvl = c => (d.statuses||[]).find(x => x.staff_id === staffId && x.competency === c)?.current_level ?? 0;
   const pts = (d.points||[]).filter(p => p.staff_id === staffId);
@@ -7520,6 +7533,7 @@ function tdOpenProfile(staffId){
       <dt>Hours here, 60 days</dt><dd>${m.hours_60d ? `${lmNum(m.hours_60d)} hrs over ${m.shifts_60d} shifts · last ${lmFmtDate(m.last_shift)}` : "No shifts here in 60 days"}</dd>
       <dt>Hours on record</dt><dd>${m.lifetime_hours ? `${lmNum(m.lifetime_hours)} hrs · PTO tier ${ptoTier} (${ptoHrs} hrs/yr)` : "None logged"} <span class="muted">· official balances live in Gusto</span></dd>
       <dt>Academy</dt><dd>Leadership ${lvl("leadership")} · Craft ${lvl("craft")} · Customer Care ${lvl("customer_care")}${acTitle(d, m) ? `<span class="ac-title">${acTitle(d, m)}</span>` : (m.role === "team_member" || !m.role ? `<span class="ac-title none">Not yet Barista 1</span>` : "")}${acPathHtml(d, m, h.probation_days)}<div style="margin-top:4px;"><a href="progress.html?staff=${encodeURIComponent(m.staff_id || m.id || "")}" target="_blank" rel="noopener">Benchmarks &amp; level progress ↗</a></div></dd>
+      <dt>DiSC</dt><dd id="disc-prof"><span class="muted">Loading…</span></dd>
       <dt>Attendance</dt><dd>${active} active points · <span class="chip ${scls}">${standing}</span></dd>
       <dt>Harassment training</dt><dd>${(() => { const s = tdTrainingStatus(m.hire_date, h.harassment_training_on, t);
         const last = h.harassment_training_on ? `Last completed ${lmFmtDate(h.harassment_training_on)}, ${h.harassment_training_on.slice(0,4)}` : "No completion on file";

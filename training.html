@@ -791,13 +791,20 @@ async function doTakeBack(b){
   try { await rpc('training_take_back', { p_track: S.track.id, p_stage: S.stage, p_note: document.getElementById('tb-note').value || null }); closeModal(); await loadTrack(S.track.id); renderTrack(); }
   catch(e){ showErr(errMsg(e)); b.disabled = false; }
 }
-function verifyModal(){
+async function verifyModal(){
+  // Day 60/90: the written quiz is taken in the Academy (quiz.html). Prefill its best passing score.
+  let aq = null;
+  if (['q60','q90'].includes(S.stage)) {
+    const { data } = await sb.from('academy_quiz_attempts').select('score,passed,submitted_at').eq('staff_id', S.track.staff_id).eq('quiz_key', S.stage).not('submitted_at', 'is', null).order('score', { ascending:false }).limit(1);
+    aq = data && data[0];
+  }
   const items = S.items.filter(i => i.stage === S.stage);
   const np = items.filter(i => S.marks.some(m => m.key === i.id && m.status === 'needs_practice'));
   const scored = ['q60','q90'].includes(S.stage);
   openModal(`<h2>Verify ${esc(stageOf(S.stage).label)}</h2><div class="muted small">Locks the day. ${esc(first(S.track.staff_id))}'s record shows who trained and who verified.</div>
     ${np.length ? `<div class="alert amber" style="margin-top:10px">Still marked “Needs practice”: ${np.map(i => esc(i.title)).join(', ')}. They'll carry forward to the next day.</div>` : ''}
-    ${scored ? `<label class="f">Quiz score (%)</label><input class="inp" id="vf-score" type="number" min="0" max="100">` : ''}
+    ${scored ? `<label class="f">Quiz score (%)</label><input class="inp" id="vf-score" type="number" min="0" max="100" value="${aq ? Math.round(aq.score) : ''}">
+      <div class="muted small" style="margin-top:4px">${aq ? `From the Academy quiz: ${Math.round(aq.score)}%${aq.passed ? ', passed' : ', not passed yet (80% passes)'} on ${new Date(aq.submitted_at).toLocaleDateString([], { month:'short', day:'numeric' })}.` : `${esc(first(S.track.staff_id))} hasn\u2019t taken the written quiz in the Academy yet (Growth \u2192 My Academy Steps).`}</div>` : ''}
     <label class="f">Note (optional)</label><input class="inp" id="vf-note">
     <div class="err" id="merr"></div>
     <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn green" onclick="doVerify(this)">Verify</button></div>`);

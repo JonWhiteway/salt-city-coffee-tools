@@ -105,6 +105,15 @@
   dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
   .hist{margin:12px 0 0;padding:0;list-style:none;font-size:13px;max-height:180px;overflow:auto}
   .hist li{border-top:1px solid var(--line);padding:6px 0}
+  .gpanel{border-top:4px solid var(--navy)}
+  .gpanel .gh{margin:14px 0 6px;font-size:15px}
+  .gerr{background:var(--r-soft);color:var(--r);border-radius:8px;padding:8px 10px;font-size:13px;margin:0 0 10px}
+  .gfoot{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--mute)}
+  .gfoot span{flex:1;min-width:160px}
+  .list.cal .ctime{width:64px;flex:none;font-size:13px;font-weight:700;padding-top:1px}
+  .list a{color:var(--navy);text-decoration:none} .list a:hover{text-decoration:underline}
+  .pri{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.04em;border-radius:999px;padding:2px 8px;margin-top:2px;white-space:nowrap}
+  .pri.today{background:var(--r-soft);color:var(--r)} .pri.week{background:var(--y-soft);color:var(--y)} .pri.fyi{background:var(--n-soft);color:var(--n)}
   :focus-visible{outline:2px solid #6F9CC4;outline-offset:2px}
   @media (prefers-reduced-motion:reduce){*{transition:none !important}}
 </style>
@@ -311,7 +320,7 @@ const fmtWeek = s => { const a = parse(s), b = new Date(a); b.setDate(b.getDate(
 const fmtDay = s => s ? parse(s.slice(0, 10)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
 
 let S = { tab: 'week', me: null, exec: false, leaders: [], goal: null, objs: [], week: iso(monday(new Date())),
-  fw: null, rocks: [], items: [], team: [], teamRocks: [], playbook: [], values: [] };
+  fw: null, rocks: [], items: [], g: null, dg: null, team: [], teamRocks: [], playbook: [], values: [] };
 const nameOf = id => (S.leaders.find(l => l.id === id) || {}).name || '';
 const objTitle = id => (S.objs.find(o => o.id === id) || {}).title || '';
 
@@ -323,6 +332,9 @@ async function init(){
   S.exec = !!ex.data; S.me = me.data;
   const p = new URLSearchParams(location.search);
   if (['week', 'goal', 'team', 'playbook'].includes(p.get('tab'))) S.tab = p.get('tab');
+  const GMSG = { connected: 'Google connected. Building today’s summary…', cancelled: 'Google connection cancelled.', expired: 'That sign-in took too long. Try Connect Google again.',
+    wrongdomain: 'Use your @saltcitycoffee.com Google account.', scopes: 'Google needs both Gmail and Calendar access ticked. Try again.', norefresh: 'Google didn’t return a long-term sign-in. Disconnect and connect again.', error: 'Google connection failed. Try again.' };
+  if (p.get('google')) { toast(GMSG[p.get('google')] || 'Google: ' + p.get('google')); if (p.get('google') === 'connected') setTimeout(async () => { await loadTab(); }, 9000); }
   if (/^\d{4}-\d\d-\d\d$/.test(p.get('week') || '')) S.week = iso(monday(parse(p.get('week'))));
   const [ls, gs] = await Promise.all([sb.rpc('ftw_leaders'), sb.from('thematic_goals').select('*').eq('status', 'active').order('starts_on', { ascending: false }).limit(1)]);
   S.leaders = ls.data || []; S.goal = (gs.data || [])[0] || null;
@@ -349,6 +361,10 @@ async function loadWeek(){
   S.fw = w.data || { staff_id: S.me, week_start: S.week, big3: [], notes: '' };
   while (S.fw.big3.length < 3) S.fw.big3.push({ text: '', objective_id: null, done: false });
   S.rocks = r.data || [];
+  if (S.week === iso(monday(new Date()))) {
+    const [gs, dg] = await Promise.all([sb.rpc('gc_status'), sb.from('focus_digests').select('*').eq('staff_id', S.me).order('digest_date', { ascending: false }).limit(1).maybeSingle()]);
+    S.g = (gs.data || [])[0] || { connected: false }; S.dg = dg.data || null;
+  } else { S.g = null; S.dg = null; }
   const cutoff = Date.now() - 7 * 864e5;
   S.items = (a.data || []).filter(i => i.status !== 'done' || (i.completed_at && Date.parse(i.completed_at) > cutoff));
   await loadMeetings(S.items);
@@ -422,6 +438,7 @@ function renderWeek(){
     <section class="panel"><h3>Big 3</h3><p class="sub">The three outcomes that would make this week a win. Your leadership team can see these.</p><div class="big3">${b3}</div></section>
     <section class="panel"><h3>Notes</h3><p class="sub">Private to you.</p><textarea id="notes" rows="6" placeholder="Anything to remember this week">${esc(S.fw.notes)}</textarea></section>
   </div><div>
+    ${googlePanels()}
     <section class="panel"><h3>Rocks for ${q}</h3><p class="sub">Your priorities for the quarter.</p>${rocks}
       <div class="addrow"><input id="rockText" placeholder="Add a rock"><button class="b mini" data-act="rockadd">Add</button></div>
       <select id="rockObj" class="sm" style="margin-top:6px" aria-label="Linked objective for the new rock">${objOptions(null)}</select></section>
@@ -430,6 +447,33 @@ function renderWeek(){
       <div class="addrow"><input id="itemText" placeholder="Add an action item"><input id="itemDue" type="date" style="max-width:150px" aria-label="Due date"><button class="b mini" data-act="itemadd">Add</button></div>
       ${done.length ? `<p class="sub" style="margin:14px 0 0">Done in the last 7 days</p><ul class="list">${done.map(item).join('')}</ul>` : ''}</section>
   </div></div>`;
+}
+const tfmt = s => new Date(s).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+const PRI = { today: 'Act today', week: 'This week', fyi: 'FYI' };
+function googlePanels(){
+  if (!S.g) return '';
+  if (!S.g.connected) return `<section class="panel gpanel"><h3>Today &amp; inbox</h3><p class="sub">Connect your work Google account to see today’s meetings and a morning summary of your unread email, sorted by what needs you. Read-only: nothing is ever sent, changed or deleted. Only you can see your summary.</p>
+    <button class="b" data-act="gconnect">Connect Google</button></section>`;
+  const d = S.dg, today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  const stale = d && d.digest_date !== today;
+  const err = S.g.last_error ? `<p class="gerr">${esc(S.g.last_error)}</p>` : '';
+  const foot = `<div class="gfoot"><span>${esc(S.g.google_email)}${d ? ` · updated ${new Date(d.generated_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}` : ''}</span>
+    <button class="link" data-act="grefresh">Refresh</button><button class="link" data-act="gdisconnect">Disconnect</button></div>`;
+  if (!d) return `<section class="panel gpanel"><h3>Today &amp; inbox</h3>${err}<p class="sub">Your first summary is being built. It takes under a minute; tap Refresh if it doesn’t appear.</p>${foot}</section>`;
+  const cal = (d.calendar || []);
+  const calHtml = stale ? `<p class="muted sm">No summary yet today. It runs at 6:30am on weekdays, or tap Refresh.</p>` :
+    cal.length ? `<ul class="list cal">${cal.map(e => `<li><span class="ctime">${e.allDay ? 'All day' : tfmt(e.start)}</span><div class="t">${e.link ? `<a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.title)}</a>` : esc(e.title)}${e.location ? `<div class="meta">${esc(e.location)}</div>` : ''}</div></li>`).join('')}</ul>` : '<p class="muted sm">Nothing on your calendar today.</p>';
+  const ib = d.inbox || {}, items = ib.items || [];
+  const sug = (ib.suggested_big3 || []).filter(Boolean);
+  const inboxHtml = stale ? '' : `<h4 class="gh">Inbox</h4>${ib.overview ? `<p class="sm" style="margin:0 0 8px">${esc(ib.overview)}</p>` : ''}
+    ${items.length ? `<ul class="list mail">${items.map(m => `<li><span class="pri ${m.priority}">${PRI[m.priority]}</span><div class="t"><a href="${esc(m.link)}" target="_blank" rel="noopener"><b>${esc(m.from)}</b> · ${esc(m.subject || '(no subject)')}</a><div class="meta">${esc(m.summary)}</div></div></li>`).join('')}</ul>` : '<p class="muted sm">Nothing that needs you.</p>'}
+    ${sug.length ? `<p class="sub" style="margin:10px 0 4px">Suggested for your Big 3</p><ul class="list">${sug.map((x, i) => `<li><div class="t sm">${esc(x)}</div><button class="link" data-act="gsug" data-i="${i}">Use</button></li>`).join('')}</ul>` : ''}`;
+  return `<section class="panel gpanel"><h3>Today</h3>${err}${calHtml}${inboxHtml}${foot}</section>`;
+}
+async function fnCall(name, body){
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(`${SB_URL}/functions/v1/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body || {}) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong'); return j;
 }
 function canEditObj(o){ return S.exec || o.owner_staff_id === S.me; }
 function renderGoal(){
@@ -518,6 +562,11 @@ document.addEventListener('click', async e => {
   if (act === 'item') { const done = a.checked;
     const { error } = await sb.from('core_team_action_items').update({ status: done ? 'done' : 'open', completed_at: done ? new Date().toISOString() : null }).eq('id', id);
     if (error) { a.checked = !done; return toast(error.message); } const it = S.items.find(x => x.id === id); it.status = done ? 'done' : 'open'; it.completed_at = done ? new Date().toISOString() : null; render(); }
+  if (act === 'gconnect') { a.disabled = true; try { const j = await fnCall('google-oauth', { action: 'start' }); location.href = j.url; } catch (err) { a.disabled = false; toast(err.message); } }
+  if (act === 'grefresh') { toast('Refreshing… this takes up to a minute'); try { const j = await fnCall('focus-digest', {}); const r = (j.results || [])[0]; if (r && !r.ok) toast(r.error); await loadTab(); if (r && r.ok) toast('Updated'); } catch (err) { toast(err.message); await loadTab(); } }
+  if (act === 'gdisconnect') { if (!confirm('Disconnect Google? Your summaries are deleted and Google access is revoked.')) return; try { await fnCall('google-oauth', { action: 'disconnect' }); toast('Google disconnected'); await loadTab(); } catch (err) { toast(err.message); } }
+  if (act === 'gsug') { const x = (S.dg.inbox.suggested_big3 || [])[+a.dataset.i]; const slot = S.fw.big3.findIndex(b => !b.text.trim());
+    if (slot < 0) return toast('Your Big 3 is full. Clear one first.'); S.fw.big3[slot].text = x; saveWeekSoon(); render(); }
   if (act === 'objopen') openObj(id);
   if (act === 'objnew') openObj(null, a.dataset.k);
   if (act === 'approveall') { if (!confirm('Approve every draft objective as written?')) return;

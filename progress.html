@@ -61,6 +61,17 @@
   button.b:disabled{opacity:.5;cursor:default}
   .err{color:var(--bad);font-size:14px;white-space:pre-line}
   .toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;font-size:14px;display:none;z-index:9}
+  .coach h3{margin:0 0 6px} .coach .row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .coach ul{margin:4px 0 0;padding-left:18px} .coach li{margin:2px 0}
+  .due{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 9px;border-radius:999px;background:#EFEBE2;color:#6b6455}
+  .due.ok{background:var(--ok-soft);color:var(--ok)} .due.soon{background:var(--craft-soft);color:var(--craft)} .due.late{background:var(--bad-soft);color:var(--bad)}
+  .lesson{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #ECE8DE;font-size:14px} .lesson:first-child{border-top:0}
+  .tag{font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap;background:#EFEBE2;color:#6b6455} .tag.done{background:var(--ok-soft);color:var(--ok)}
+  details.lf{margin-top:4px;font-size:13px} details.lf summary{cursor:pointer;color:var(--care);font-weight:600} details.lf div{margin-top:3px;color:var(--ink)}
+  .goal{display:grid;grid-template-columns:minmax(0,220px) 1fr;gap:8px;margin-top:8px}
+  .goal select,.coach input[type=date]{font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+  .goal textarea{margin-top:0;min-height:42px}
+  @media (max-width:640px){ .coach .row2,.goal{grid-template-columns:1fr} }
   @media (max-width:640px){ .scale button span{display:none} .ladder{grid-template-columns:1fr} .who h2{font-size:22px} }
 </style>
 <style id="sc-showdown">
@@ -246,7 +257,8 @@ const fmtD = d => d ? new Date(String(d).length === 10 ? d + 'T12:00' : d).toLoc
 const STEPS = [[1,'Comprehension','Can explain the why; not yet shown on the floor'],[2,'Demonstration','Has done it, with support or once'],[3,'Consistency','Does it repeatedly under real conditions (Met)'],[4,'Multiplication','Does it and teaches it']];
 const COMPS = [['leadership','Leadership'],['craft','Craft'],['customer_care','Customer Care']];
 
-let S = { p: null, staff: null, level: 1, edits: {}, notes: {} };
+let S = { p: null, staff: null, me: null, level: 1, edits: {}, notes: {}, coachLog: [], lessons: [], lookFor: {}, coaching: false, goals: [{ key:'', text:'' }, { key:'', text:'' }] };
+const COACH_DAYS = 42; // 6-week benchmark coaching rhythm (2027 plan)
 
 async function init(){
   const { data: { session } } = await sb.auth.getSession();
@@ -254,6 +266,7 @@ async function init(){
   const q = new URLSearchParams(location.search);
   S.staff = q.get('staff');
   const me = await sb.rpc('current_staff_id');
+  S.me = me.data;
   if (!S.staff) S.staff = me.data;
   if (S.staff === me.data) { const b = document.querySelector('header .back'); if (b) { b.href = 'academy.html'; b.innerHTML = '&larr; Academy'; } }
   await load(true);
@@ -262,8 +275,63 @@ async function load(first){
   const { data, error } = await sb.rpc('academy_progress', { p_staff: S.staff });
   if (error) { $('#main').innerHTML = `<div class="card">Couldn't load progress: ${esc(error.message)}</div>`; return; }
   S.p = data; S.edits = {}; S.notes = {};
+  await loadCoaching();
   if (first) S.level = data.working_level;
   render();
+}
+// 6-week benchmark coaching: past conversations, this level's lessons (Academy or in person), look-fors.
+async function loadCoaching(){
+  const p = S.p;
+  const [log, content, prog, lf] = await Promise.all([
+    sb.from('academy_coaching_log').select('id,occurred_at,manager_staff_id,notes,template_notes').eq('staff_id', S.staff).eq('conversation_type', 'benchmark_coaching').order('occurred_at', { ascending:false }).limit(6),
+    sb.from('academy_content').select('id,title,level,competency,sort_order').eq('is_active', true).eq('role_track', p.role_track).order('sort_order'),
+    sb.from('academy_progress').select('content_id,completed_at,completed_via').eq('staff_id', S.staff),
+    sb.from('academy_benchmarks').select('key,look_for').eq('role_track', p.role_track),
+  ]);
+  S.coachLog = log.data || [];
+  const done = Object.fromEntries((prog.data || []).filter(r => r.completed_at).map(r => [r.content_id, r]));
+  S.lessons = (content.data || []).map(c => ({ ...c, done: done[c.id] || null }));
+  S.lookFor = Object.fromEntries((lf.data || []).filter(r => r.look_for).map(r => [r.key, r.look_for]));
+  const ids = [...new Set(S.coachLog.map(c => c.manager_staff_id).filter(Boolean))];
+  S.names = ids.length ? Object.fromEntries(((await sb.from('staff').select('id,name').in('id', ids)).data || []).map(x => [x.id, x.name])) : {};
+}
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const ymd = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+function coachStatus(){
+  const last = S.coachLog[0];
+  if (!last) return { cls:'late', label:'No coaching yet', due:null };
+  const due = last.template_notes?.next_due ? new Date(last.template_notes.next_due + 'T12:00') : addDays(last.occurred_at, COACH_DAYS);
+  const days = Math.round((due - new Date()) / 864e5);
+  return days < 0 ? { cls:'late', label:`Overdue ${-days} day${days === -1 ? '' : 's'}`, due } : days <= 7 ? { cls:'soon', label:`Due in ${days} day${days === 1 ? '' : 's'}`, due } : { cls:'ok', label:`Next ${fmtD(due)}`, due };
+}
+function coachCard(){
+  const p = S.p, last = S.coachLog[0], st = coachStatus(), self = S.staff === S.me;
+  const goals = (last?.template_notes?.goals || []).filter(g => g.text);
+  const benchTitle = k => { for (const b of (p.benchmarks || [])) { const it = b.items.find(i => i.key === k); if (it) return it.title; } return k; };
+  const lessons = S.lessons.filter(l => l.level === S.level);
+  const lead = lessons.filter(l => l.competency === 'leadership'), other = lessons.filter(l => l.competency !== 'leadership');
+  const lessonRow = l => `<div class="lesson"><span>${esc(l.title)}</span>${l.done ? `<span class="tag done">✓ ${l.done.completed_via === 'in_person' ? 'In person' : 'In Academy'} · ${fmtD(l.done.completed_at)}</span>` : `<span class="tag">Not yet</span>`}</div>`;
+  return `<div class="card coach"><div class="row2"><div>
+      <h3>${self ? 'My coaching' : '6-week coaching'} <span class="due ${st.cls}">${st.label}</span></h3>
+      ${last ? `<div class="muted" style="font-size:13.5px">Last: ${fmtD(last.occurred_at)}${S.names[last.manager_staff_id] ? ' with ' + esc(S.names[last.manager_staff_id]) : ''}</div>
+        ${goals.length ? `<b style="font-size:14px">Development goals</b><ul>${goals.map(g => `<li>${g.key ? `<b>${esc(benchTitle(g.key))}:</b> ` : ''}${esc(g.text)}</li>`).join('')}</ul>` : ''}`
+        : `<div class="muted" style="font-size:14px">Every 6 weeks, the ${esc(p.rules.rated_by)} sits down with ${self ? 'you' : esc(p.name.split(' ')[0])} and uses these benchmarks as the conversation.</div>`}
+      ${p.can_rate && !self ? `<div style="margin-top:10px"><button class="b" id="coachStart" type="button">${S.coaching ? 'Close coaching 1:1' : 'Start coaching 1:1'}</button></div>` : ''}
+    </div><div>
+      <h3>Big ideas at ${esc(p.rules.display_name)} ${S.level}</h3>
+      ${lessons.length ? `${lead.map(lessonRow).join('')}${other.length ? `<details style="margin-top:4px;font-size:13.5px"><summary class="muted" style="cursor:pointer">Craft &amp; Customer Care lessons (${other.filter(l => l.done).length}/${other.length})</summary>${other.map(lessonRow).join('')}</details>` : ''}` : '<div class="muted" style="font-size:14px">No lessons set for this level yet.</div>'}
+      <div class="muted" style="font-size:12.5px;margin-top:6px">Counts whether they learned it in the Academy or at an in-person session.</div>
+    </div></div></div>`;
+}
+function coachForm(){
+  const items = (S.p.benchmarks || []).filter(b => b.level === S.level).flatMap(b => b.items);
+  return `<div class="card coach" id="coachForm"><h3>Coaching 1:1 · ${esc(S.p.name)}</h3>
+    <div class="muted" style="font-size:14px">Walk through the benchmarks above together and update any ratings that changed. Then agree on one or two development goals.</div>
+    ${S.goals.map((g, i) => `<div class="goal"><select data-goal="${i}"><option value="">Goal ${i + 1}: which benchmark?</option>${items.map(it => `<option value="${esc(it.key)}" ${g.key === it.key ? 'selected' : ''}>${esc(it.title)}</option>`).join('')}</select>
+      <textarea data-goaltext="${i}" placeholder="${i ? 'Optional second goal' : 'What will they work on in the next 6 weeks?'}">${esc(g.text)}</textarea></div>`).join('')}
+    <label class="muted" style="display:block;font-size:13px;margin-top:10px">Conversation notes (optional)</label><textarea id="coachNotes">${esc(S.coachNotes || '')}</textarea>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px"><label class="muted" style="font-size:13px">Next coaching</label><input type="date" id="coachNext" value="${S.coachNext || ymd(addDays(new Date(), COACH_DAYS))}">
+      <button class="b" id="coachSave" type="button" style="margin-left:auto">Save coaching 1:1</button></div><div class="err" id="coachErr"></div></div>`;
 }
 const isB1 = () => S.p.role_track === 'barista' && S.level === 1;
 const canRateHere = () => S.p.can_rate && !isB1();
@@ -279,6 +347,7 @@ function render(){
       ${p.level < 3 ? `<span>Minimum time: <b>${p.floor_days_left ? p.floor_days_left + ' days left' : 'met'}</b> <span class="muted">(${rr.floor_days_per_level} days per level since ${fmtD(p.level_started)})</span></span>` : ''}
       <span>Last rated: <b>${p.last_rated_at ? fmtD(p.last_rated_at) : 'never'}</b></span>
       <span>Rated by: ${esc(rr.rated_by)}</span></div></div>`;
+  h += coachCard();
   h += `<div class="tabs">${[1,2,3].map(l => `<button data-lv="${l}" aria-pressed="${S.level === l}">${esc(rr.display_name)} ${l}${earned[l] ? ' ✓' : ''}</button>`).join('')}</div>`;
   if (isB1()) h += `<p class="muted" style="margin-top:0">Barista 1 is rated in the Team Assessment and awarded automatically; it shows here read-only.</p>`;
   for (const [c, cl] of COMPS) {
@@ -287,7 +356,7 @@ function render(){
     for (const it of blk.items) {
       const cur = S.edits[it.key] ?? null, note = S.notes[it.key] ?? '';
       const needs = cur === 1 || cur === 4;
-      h += `<div class="bm"><div class="t">${esc(it.key)} · ${esc(it.title)}</div><div class="d">${esc(it.description)}</div>
+      h += `<div class="bm"><div class="t">${esc(it.key)} · ${esc(it.title)}</div><div class="d">${esc(it.description)}</div>${S.lookFor[it.key] ? `<details class="lf"><summary>What to look for</summary><div>${esc(S.lookFor[it.key])}</div></details>` : ''}
         <div class="last">${it.rating ? `Latest: <span class="chip r${it.rating}">${it.rating} · ${STEPS[it.rating - 1][1]}</span> <span class="muted">${fmtD(it.rated_at)}</span>${it.note ? ` <span class="muted">· “${esc(it.note)}”</span>` : ''}` : '<span class="muted">Not rated yet</span>'}</div>
         ${canRateHere() ? `<div class="scale" data-k="${esc(it.key)}">${STEPS.map(([v, n]) => `<button type="button" data-v="${v}" aria-pressed="${cur === v}"><b>${v}</b><span>${n}</span></button>`).join('')}</div>
           ${cur ? `<textarea data-note="${esc(it.key)}" class="${needs && note.trim().length < 10 ? 'need' : ''}" placeholder="${needs ? 'Required for a ' + cur + ': one real example you saw' : 'Optional: what you saw'}">${esc(note)}</textarea>` : ''}` : ''}</div>`;
@@ -304,6 +373,7 @@ function render(){
       ${p.can_rate && !p.gate_complete ? `<textarea id="gateEv" placeholder="What did you see? Dates, what they ran, what held."></textarea><div style="margin-top:8px"><button class="b" id="gateSign" type="button">${g ? 'Add second signature' : 'Sign off the test'}</button></div><div class="err" id="gateErr"></div>` : ''}
     </div>`;
   }
+  if (S.coaching) h += coachForm();
   $('#main').innerHTML = h;
   const n = Object.keys(S.edits).length;
   $('#bar').hidden = !n; $('#barleft').textContent = `${n} rating${n === 1 ? '' : 's'} to save`;
@@ -315,18 +385,41 @@ document.addEventListener('click', async e => {
   if (e.target.closest('#discard')) { S.edits = {}; S.notes = {}; render(); return; }
   if (e.target.closest('#save')) return save();
   if (e.target.closest('#gateSign')) return sign();
+  if (e.target.closest('#coachStart')) { S.coaching = !S.coaching; S.level = S.p.working_level; render(); if (S.coaching) $('#coachForm')?.scrollIntoView({ behavior:'smooth', block:'start' }); return; }
+  if (e.target.closest('#coachSave')) return saveCoaching();
 });
+document.addEventListener('change', e => { const g = e.target.dataset?.goal; if (g != null) S.goals[+g].key = e.target.value; });
+document.addEventListener('input', e => { const gt = e.target.dataset?.goaltext; if (gt != null) { S.goals[+gt].text = e.target.value; return; } if (e.target.id === 'coachNotes') S.coachNotes = e.target.value; if (e.target.id === 'coachNext') S.coachNext = e.target.value; });
 document.addEventListener('input', e => { const k = e.target.dataset?.note; if (k) { S.notes[k] = e.target.value; const v = S.edits[k]; e.target.classList.toggle('need', (v === 1 || v === 4) && e.target.value.trim().length < 10); } });
 
-async function save(){
+async function saveCoaching(){
+  const err = $('#coachErr'); err.textContent = '';
+  const goals = S.goals.map(g => ({ key: g.key, text: g.text.trim() })).filter(g => g.text);
+  if (!goals.length) { err.textContent = 'Add at least one development goal.'; return; }
+  const next = $('#coachNext').value;
+  if (!next) { err.textContent = 'Pick the next coaching date.'; return; }
+  const btn = $('#coachSave'); btn.disabled = true; btn.textContent = 'Saving…';
+  let earned = '';
+  if (Object.keys(S.edits).length) { const r = await save(true); if (r === false) { btn.disabled = false; btn.textContent = 'Save coaching 1:1'; return; } earned = r || ''; }
+  const rated = (S.p.benchmarks || []).filter(b => b.level === S.p.working_level).flatMap(b => b.items).map(it => ({ key: it.key, rating: it.rating }));
+  const { error } = await sb.from('academy_coaching_log').insert({ staff_id: S.staff, manager_staff_id: S.me, occurred_at: new Date().toISOString(), conversation_type: 'benchmark_coaching',
+    notes: ($('#coachNotes').value || '').trim() || null,
+    template_notes: { role_track: S.p.role_track, level: S.level, goals, next_due: next, ratings: rated } });
+  btn.disabled = false; btn.textContent = 'Save coaching 1:1';
+  if (error) { err.textContent = 'Didn’t save: ' + error.message; return; }
+  S.coaching = false; S.goals = [{ key:'', text:'' }, { key:'', text:'' }]; S.coachNotes = ''; S.coachNext = '';
+  await load(false); toast(earned || `Coaching saved. Next one ${fmtD(next)}.`);
+}
+async function save(quiet){
   const missing = Object.entries(S.edits).filter(([k, v]) => (v === 1 || v === 4) && (S.notes[k] || '').trim().length < 10).map(([k]) => k);
-  if (missing.length) { toast(`A ${S.edits[missing[0]]} needs one real example (${missing[0]}).`); $(`textarea[data-note="${CSS.escape(missing[0])}"]`)?.focus(); return; }
+  if (missing.length) { toast(`A ${S.edits[missing[0]]} needs one real example (${missing[0]}).`); $(`textarea[data-note="${CSS.escape(missing[0])}"]`)?.focus(); return false; }
   const notes = {}; Object.keys(S.edits).forEach(k => { if ((S.notes[k] || '').trim()) notes[k] = S.notes[k].trim(); });
   const btn = $('#save'); btn.disabled = true; btn.textContent = 'Saving…';
   const before = S.p.level;
   const { error } = await sb.from('academy_ratings').insert({ staff_id: S.staff, role_track: S.p.role_track, level: S.level, ratings: S.edits, notes });
   btn.disabled = false; btn.textContent = 'Save ratings';
-  if (error) { toast('Didn’t save: ' + error.message); return; }
+  if (error) { toast('Didn’t save: ' + error.message); return false; }
+  if (quiet) { const { data } = await sb.rpc('academy_progress', { p_staff: S.staff }); if (data) { S.p = data; S.edits = {}; S.notes = {}; } return S.p.level > before ? `Saved. ${S.p.name} earned ${S.p.title}!` : ''; }
   await load(false);
   toast(S.p.level > before ? `Saved. ${S.p.name} earned ${S.p.title}!` : 'Saved.');
 }
