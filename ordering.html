@@ -31,13 +31,19 @@
   }
   header h1 { font-size: 24px; font-weight: 800; margin: 0 0 3px; letter-spacing: -0.01em; color: var(--accent); }
   header p { margin: 0; font-size: 15px; color: var(--ink-soft); }
-  main { padding: 16px; max-width: min(94vw, 900px); margin: 0 auto 100px; }
+  main { padding: 16px clamp(16px, 2.5vw, 40px); width: 100%; max-width: none; margin: 0 0 100px; }
   .item-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
   @media (min-width: 640px) {
     .item-grid { grid-template-columns: repeat(2, 1fr); }
   }
   @media (min-width: 960px) {
     .item-grid { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (min-width: 1320px) {
+    .item-grid { grid-template-columns: repeat(4, 1fr); }
+  }
+  @media (min-width: 1700px) {
+    .item-grid { grid-template-columns: repeat(5, 1fr); }
   }
   .item-row { margin-bottom: 0; }
 
@@ -202,17 +208,15 @@
   .category-header:first-of-type { margin-top: 0; }
   .chip-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
-    overflow-x: auto;
     padding-bottom: 4px;
     margin-bottom: 20px;
-    -ms-overflow-style: none;
-    scrollbar-width: none;
   }
   .chip-row::-webkit-scrollbar { display: none; }
   .chip {
     flex-shrink: 0;
-    padding: 10px 16px;
+    padding: 8px 14px;
     border-radius: 999px;
     border: 1px solid var(--line);
     background: var(--card);
@@ -440,6 +444,7 @@
   .home-btn-b { border-top: 7px solid #d68910; }
   .home-btn-c { border-top: 7px solid var(--warn); }
   .home-btn-d { border-top: 7px solid #1a73a8; }
+  .home-btn-e { border-top: 7px solid #2F7A52; }
   @media (min-width: 960px) {
     .home-grid { grid-template-columns: repeat(4, 1fr); }
   }
@@ -939,6 +944,10 @@ function renderHomeScreen() {
         <span class="home-btn-label">Transfer</span>
         <span class="home-btn-sub">Move stock between locations</span>
       </button>
+      <a class="home-btn home-btn-e" href="shift-drinks.html${state.locationsByName && state.locationsByName[selectedLocation] ? '?loc=' + state.locationsByName[selectedLocation].id : ''}" style="text-decoration:none">
+        <span class="home-btn-label">Shift Drinks</span>
+        <span class="home-btn-sub">Log your free drinks at the end of your shift</span>
+      </a>
     </div>
   `;
 }
