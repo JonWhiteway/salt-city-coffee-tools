@@ -983,7 +983,12 @@ if(location.hash==='#report') setTab('report');
       if (error || !who) { lockMsg('You don’t have access to this person’s DiSC profile.'); return; }
       if (!p) { lockMsg(`${esc(who.name)} hasn’t taken the DiSC assessment yet. They can take it from the Academy: Growth → My Academy Steps.`); return; }
       loadAnswers(p.answers); name = who.name; nameIn.value = name; coach = 'Salt City Academy';
-      if (p.role_at && BENCH.some(l => l.label === p.role_at)) { level = p.role_at; document.getElementById('level').value = level; }
+      // Use their CURRENT Academy level so "your next role" moves up as they do; fall back to the role when they took it.
+      let cur = null;
+      try { const { data: prog } = await sb.rpc('academy_progress', { p_staff: VIEW }); const t = prog && prog.title;
+        cur = BENCH.find(l => l.label === t) || BENCH.find(l => t && l.label.startsWith(t.replace(/\s*\d+$/, ''))); } catch(e) {}
+      if (cur) level = cur.label; else if (p.role_at && BENCH.some(l => l.label === p.role_at)) level = p.role_at;
+      document.getElementById('level').value = level;
       document.body.classList.add('cd-lock'); hide('#clear'); document.getElementById('level').disabled = true;
       banner(`<b>${esc(who.name)}</b> took this on ${fmt(p.taken_at)}${p.region ? ` · <b>${animalOf(p.region).e} ${esc(animalOf(p.region).full)}</b> (${esc(p.region)})` : ''}. Read-only.`, true);
       refresh(true); setTab('report');
