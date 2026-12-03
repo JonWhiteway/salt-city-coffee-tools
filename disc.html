@@ -403,8 +403,14 @@ header.cdh .tabs button[aria-selected="true"]{background:#F2A900; color:#284A70;
 
 .animal-big .num{font-size:clamp(30px,4vw,40px) !important; line-height:1.1}
 .cover-sheet .cv-animal{font-family:var(--sd-display); font-size:30px; letter-spacing:.04em; text-transform:uppercase; color:#F2A900; margin:0 0 6px}
-.an-ic{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.2em;flex:none}
-.animal-big .num .an-ic{width:1.2em;height:1.2em;vertical-align:-.22em}
+.an-ic{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.38em;flex:none}
+.an-badge{display:inline-grid;place-items:center;border-radius:50%;flex:none;box-shadow:0 0 0 4px #FBFAF7,0 0 0 6px rgba(40,74,112,.12)}
+.animal-hero{display:flex;align-items:center;gap:18px;margin:4px 0 6px}
+.animal-hero .num{display:block}
+.style-hero{display:flex;align-items:center;gap:22px;justify-content:center}
+.cover-sheet .an-badge{box-shadow:0 0 0 4px #F0E7DA}
+.quad .an-ic{width:1.9em;height:1.9em;vertical-align:-.6em}
+
 </style>
 
 
@@ -497,6 +503,8 @@ const ANIMAL_PATHS={"D": "M58.8 94.8C60.7 93.1 62 90.9 62.5 88.9C63.1 86.3 62.2 
 const animalIcon=(k,cls)=>`<span class="an-ic${cls?' '+cls:''}" aria-hidden="true"><svg viewBox="0 0 100 100" width="100%" height="100%"><path fill="currentColor" fill-rule="evenodd" d="${ANIMAL_PATHS[k]}"/></svg></span>`;
 const ANIMAL={D:{n:'Lion',a:'a Lion'},i:{n:'Otter',a:'an Otter'},S:{n:'Golden Retriever',a:'a Golden Retriever',m:'Retriever'},C:{n:'Beaver',a:'a Beaver'}};
 Object.keys(ANIMAL).forEach(k=>{ANIMAL[k].k=k; ANIMAL[k].e=animalIcon(k);});
+// Big round badge: white animal on its style color.
+const animalBadge=(k,px)=>`<span class="an-badge" style="width:${px}px;height:${px}px;background:${cssVar[k]}"><svg viewBox="0 0 100 100" width="72%" height="72%" aria-hidden="true"><path fill="#FFFFFF" fill-rule="evenodd" d="${ANIMAL_PATHS[k]}"/></svg></span>`;
 const styleKey=c=>c==='i'||c==='I'?'i':c.toUpperCase();
 function animalOf(region){const m=ANIMAL[styleKey(region[0])], b=region.length>1?ANIMAL[styleKey(region[1])]:null;
   return {...m, streak:b, full:b?`${m.n} with a ${b.n} streak`:`Pure ${m.n}`};}
@@ -557,8 +565,8 @@ function mapSVG(dot, opts){
     s+=`<text x="${x.toFixed(1)}" y="${(y+4).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="${on?700:500}" fill="${on?'var(--ink)':'var(--muted)'}">${n}</text>`;});
   // big style letters in quadrants (quiet)
   [['D',-0.5,-0.5],['i',0.5,-0.5],['C',-0.5,0.5],['S',0.5,0.5]].forEach(([k,qx,qy])=>{
-    const cx=(qx*R*0.55).toFixed(0), cy=(qy*R*0.55).toFixed(0);
-    s+=`<svg x="${+cx-17}" y="${+cy-24}" width="34" height="34" viewBox="0 0 100 100"><path style="fill:${cssVar[k]}" fill-rule="evenodd" d="${ANIMAL_PATHS[k]}"/></svg><text x="${cx}" y="${+cy+24}" text-anchor="middle" font-size="9.5" font-weight="700" letter-spacing="1" style="fill:${cssVar[k]}">${(ANIMAL[k].m||ANIMAL[k].n).toUpperCase()}</text>`;});
+    const cx=(qx*R*0.5).toFixed(0), cy=(qy*R*0.5).toFixed(0);
+    s+=`<circle cx="${cx}" cy="${+cy-4}" r="27" style="fill:${cssVar[k]}"/><svg x="${+cx-20}" y="${+cy-24}" width="40" height="40" viewBox="0 0 100 100"><path fill="#FFFFFF" fill-rule="evenodd" d="${ANIMAL_PATHS[k]}"/></svg><text x="${cx}" y="${+cy+36}" text-anchor="middle" font-size="10.5" font-weight="800" letter-spacing="1" style="fill:${cssVar[k]}">${(ANIMAL[k].m||ANIMAL[k].n).toUpperCase()}</text>`;});
   // priorities ring
   if(opts.priorities){
     PRI.forEach(([n,a])=>{const r=R+34,x=Math.sin(a*Math.PI/180)*r*(a%180===0?1:1.12),y=-Math.cos(a*Math.PI/180)*r, on=pri.includes(n);
@@ -615,7 +623,7 @@ function renderLive(){
   if(!r){ el.innerHTML=`<h2>Result</h2><p style="margin:0;color:var(--muted)">Answer ${28-answered()} more group${28-answered()===1?'':'s'} to place this person on the map.</p>`; return; }
   const e=edgeText(r.dot.r);
   el.innerHTML=`<div><p class="kicker"><span class="rg">DiSC</span> style</p>
-    <div class="region-big animal-big"><span class="num">${animalOf(r.region).e} The ${animalOf(r.region).n}</span><span class="nm">${animalOf(r.region).streak ? 'with a ' + animalOf(r.region).streak.n + ' streak · ' : ''}${r.region} · ${Math.round(r.dot.r*100)}% out from center</span></div></div>
+    <div class="region-big animal-big animal-hero">${animalBadge(styleKey(r.region[0]),96)}<div><span class="num">The ${animalOf(r.region).n}</span><span class="nm">${animalOf(r.region).streak ? 'with a ' + animalOf(r.region).streak.n + ' streak · ' : ''}${r.region} · ${Math.round(r.dot.r*100)}% out from center</span></div></div></div>
     <div style="max-width:340px;margin:0 auto;width:100%">${mapSVG(r.dot)}</div>
     <div class="scores">${barsHTML(r.pct,r.sc.net)}</div>
     <button class="btn primary" type="button" id="to-report">Open report</button>`;
@@ -816,7 +824,7 @@ function renderReport(){
   const cover=sheet(`
     <div style="display:flex;align-items:center;gap:16px"><span class="cvseal">${MARK(26,'#F0E7DA')}</span><div><div class="wm">Salt City Academy</div><div class="tag">Leadership · Craft · Customer Care</div></div></div>
     <div style="align-self:center"><div class="eyebrow"><span class="rg">DiSC</span> style profile</div><h1 class="ct">Your<br>leadership<br><em>style.</em></h1></div>
-    <div class="meta"><p class="cv-animal">${AN.e} ${esc(AN.n)}</p><p class="who">${esc(nm)}</p><p style="margin:0 0 14px">${date}</p><p style="margin:0;font-size:13px">This report is provided by:<br>${coachLines}</p></div>`,{cls:'cover-sheet',cover:true});
+    <div class="meta"><div style="display:flex;align-items:center;gap:16px;margin-bottom:12px">${animalBadge(styleKey(r.region[0]),110)}<p class="cv-animal" style="margin:0">The ${esc(AN.n)}</p></div><p class="who">${esc(nm)}</p><p style="margin:0 0 14px">${date}</p><p style="margin:0;font-size:13px">This report is provided by:<br>${coachLines}</p></div>`,{cls:'cover-sheet',cover:true});
 
   const intro=sheet(`
     <h2 class="t">Introduction</h2>
@@ -842,7 +850,7 @@ function renderReport(){
       </div></div>`,{who:W});
 
   const tint=(c)=>`color-mix(in srgb, ${c} 16%, #FBFAF7)`;
-  const q=(k,col,tc)=>`<div style="background:${tint(col)}"><b class="h" style="color:${tc}">${ANIMAL[k].e} ${ANIMAL[k].n} · ${FULL[k]}</b><p><i>Priorities:</i> ${esc(QUAD[k].pr)}</p><p><i>Motivated by:</i> ${esc(QUAD[k].mo)}</p><p><i>Fears:</i> ${esc(QUAD[k].fe)}</p><p><i>You will notice:</i> ${esc(QUAD[k].no)}</p><p><i>Limitations:</i> ${esc(QUAD[k].li)}</p></div>`;
+  const q=(k,col,tc)=>`<div style="background:${tint(col)}"><b class="h" style="color:${tc};display:flex;align-items:center;gap:12px">${animalBadge(k,56)}<span>${ANIMAL[k].n}<span style="display:block;font-size:.7em;opacity:.8">${FULL[k]}</span></span></b><p><i>Priorities:</i> ${esc(QUAD[k].pr)}</p><p><i>Motivated by:</i> ${esc(QUAD[k].mo)}</p><p><i>Fears:</i> ${esc(QUAD[k].fe)}</p><p><i>You will notice:</i> ${esc(QUAD[k].no)}</p><p><i>Limitations:</i> ${esc(QUAD[k].li)}</p></div>`;
   const four=sheet(`
     <h2 class="t">Overview of <span class="rg">DiSC</span></h2>
     <div class="quadwrap"><div class="quad">${q('D','#F2A900','#8A5D00')}${q('i','#2F7A52','#2F7A52')}${q('C','#284A70','#284A70')}${q('S','#6F9CC4','#2B5F8F')}</div>
@@ -854,7 +862,7 @@ function renderReport(){
     <div class="two"><div>
       <h3 class="s">Your dot</h3>
       <p><b>This report is personalized to you, ${esc(first)}.</b> The map has four basic styles. Each is divided into three regions, which gives 12 places where a dot can fall. Yours is on the map to the right.</p>
-      <div class="styletag">You're ${AN.a.split(' ')[0]} ${AN.e} ${esc(AN.n)} · <span class="rg">${r.region}</span></div>${AN.streak ? `<p style="margin-top:10px">Mostly ${esc(AN.n)} (${esc(FULL[styleKey(r.region[0])])}), with a ${AN.streak.e} ${esc(AN.streak.n)} streak (${esc(FULL[styleKey(r.region[1])])}).</p>` : ''}
+      <div style="display:flex;justify-content:center;margin:6px 0 14px">${animalBadge(styleKey(r.region[0]),120)}</div><div class="styletag">You're ${esc(AN.a)} · <span class="rg">${r.region}</span></div>${AN.streak ? `<p style="margin-top:10px">Mostly ${esc(AN.n)} (${esc(FULL[styleKey(r.region[0])])}), with a ${AN.streak.e} ${esc(AN.streak.n)} streak (${esc(FULL[styleKey(r.region[1])])}).</p>` : ''}
       <p style="margin-top:14px">${esc(bordering)}</p>
       <p style="color:#495F72">Everyone is a blend of all four styles. No dot location is better than another.</p>
     </div><div>${mapSVG(r.dot)}</div></div>
@@ -863,7 +871,7 @@ function renderReport(){
     <div class="box navy"><h3 class="s">What’s next</h3><p>The next pages show what your style says about how you lead, where your energy tends to go, how it meets the Academy benchmarks, and how your scores break down.</p></div>`,{who:W});
 
   const story=sheet(`
-    <h2 class="t">${AN.e} The ${esc(AN.n)} <span style="opacity:.6">· <span class="rg">${r.region}</span></span></h2>
+    <div class="style-hero">${animalBadge(styleKey(r.region[0]),120)}<h2 class="t" style="margin:0">The ${esc(AN.n)} <span style="opacity:.6">· <span class="rg">${r.region}</span></span></h2></div>
     <div class="two"><div>
       <h3 class="s">Your dot tells a story</h3>
       <p><b>Because your style is ${r.region},</b> ${esc(lowerFirst(C.lead))}</p>
