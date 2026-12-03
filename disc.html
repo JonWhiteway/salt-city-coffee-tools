@@ -507,7 +507,7 @@ Object.keys(ANIMAL).forEach(k=>{ANIMAL[k].k=k; ANIMAL[k].e=animalIcon(k);});
 const animalBadge=(k,px)=>`<span class="an-badge" style="width:${px}px;height:${px}px;background:${cssVar[k]}"><svg viewBox="0 0 100 100" width="72%" height="72%" aria-hidden="true"><path fill="#FFFFFF" fill-rule="evenodd" d="${ANIMAL_PATHS[k]}"/></svg></span>`;
 const styleKey=c=>c==='i'||c==='I'?'i':c.toUpperCase();
 function animalOf(region){const m=ANIMAL[styleKey(region[0])], b=region.length>1?ANIMAL[styleKey(region[1])]:null;
-  return {...m, streak:b, full:b?`${m.n} with a ${b.n} streak`:`Pure ${m.n}`};}
+  return {...m, streak:b, full:b?`${m.n} with ${b.a} streak`:`Pure ${m.n}`};}
 const PRI=[['Pioneering',0],['Energizing',45],['Affirming',90],['Inclusive',135],['Humble',180],['Deliberate',225],['Resolute',270],['Commanding',315]];
 function priorities(a){
   const all=PRI.map(([n,pa])=>({n,pa,d:Math.min(Math.abs(a-pa),360-Math.abs(a-pa))})).sort((x,y)=>x.d-y.d);
@@ -566,7 +566,7 @@ function mapSVG(dot, opts){
   // big style letters in quadrants (quiet)
   [['D',-0.5,-0.5],['i',0.5,-0.5],['C',-0.5,0.5],['S',0.5,0.5]].forEach(([k,qx,qy])=>{
     const cx=(qx*R*0.5).toFixed(0), cy=(qy*R*0.5).toFixed(0);
-    s+=`<circle cx="${cx}" cy="${+cy-4}" r="27" style="fill:${cssVar[k]}"/><svg x="${+cx-20}" y="${+cy-24}" width="40" height="40" viewBox="0 0 100 100"><path fill="#FFFFFF" fill-rule="evenodd" d="${ANIMAL_PATHS[k]}"/></svg><text x="${cx}" y="${+cy+36}" text-anchor="middle" font-size="10.5" font-weight="800" letter-spacing="1" style="fill:${cssVar[k]}">${(ANIMAL[k].m||ANIMAL[k].n).toUpperCase()}</text>`;});
+    s+=`<g opacity="${opts.badgeOpacity||1}"><circle cx="${cx}" cy="${+cy-4}" r="27" style="fill:${cssVar[k]}"/><svg x="${+cx-20}" y="${+cy-24}" width="40" height="40" viewBox="0 0 100 100"><path fill="#FFFFFF" fill-rule="evenodd" d="${ANIMAL_PATHS[k]}"/></svg><text x="${cx}" y="${+cy+36}" text-anchor="middle" font-size="10.5" font-weight="800" letter-spacing="1" style="fill:${cssVar[k]}">${(ANIMAL[k].m||ANIMAL[k].n).toUpperCase()}</text></g>`;});
   // priorities ring
   if(opts.priorities){
     PRI.forEach(([n,a])=>{const r=R+34,x=Math.sin(a*Math.PI/180)*r*(a%180===0?1:1.12),y=-Math.cos(a*Math.PI/180)*r, on=pri.includes(n);
@@ -623,7 +623,7 @@ function renderLive(){
   if(!r){ el.innerHTML=`<h2>Result</h2><p style="margin:0;color:var(--muted)">Answer ${28-answered()} more group${28-answered()===1?'':'s'} to place this person on the map.</p>`; return; }
   const e=edgeText(r.dot.r);
   el.innerHTML=`<div><p class="kicker"><span class="rg">DiSC</span> style</p>
-    <div class="region-big animal-big animal-hero">${animalBadge(styleKey(r.region[0]),96)}<div><span class="num">The ${animalOf(r.region).n}</span><span class="nm">${animalOf(r.region).streak ? 'with a ' + animalOf(r.region).streak.n + ' streak · ' : ''}${r.region} · ${Math.round(r.dot.r*100)}% out from center</span></div></div></div>
+    <div class="region-big animal-big animal-hero">${animalBadge(styleKey(r.region[0]),96)}<div><span class="num">The ${animalOf(r.region).n}</span><span class="nm">${animalOf(r.region).streak ? 'with ' + animalOf(r.region).streak.a + ' streak · ' : ''}${r.region} · ${Math.round(r.dot.r*100)}% out from center</span></div></div></div>
     <div style="max-width:340px;margin:0 auto;width:100%">${mapSVG(r.dot)}</div>
     <div class="scores">${barsHTML(r.pct,r.sc.net)}</div>
     <button class="btn primary" type="button" id="to-report">Open report</button>`;
@@ -862,7 +862,7 @@ function renderReport(){
     <div class="two"><div>
       <h3 class="s">Your dot</h3>
       <p><b>This report is personalized to you, ${esc(first)}.</b> The map has four basic styles. Each is divided into three regions, which gives 12 places where a dot can fall. Yours is on the map to the right.</p>
-      <div style="display:flex;justify-content:center;margin:6px 0 14px">${animalBadge(styleKey(r.region[0]),120)}</div><div class="styletag">You're ${esc(AN.a)} · <span class="rg">${r.region}</span></div>${AN.streak ? `<p style="margin-top:10px">Mostly ${esc(AN.n)} (${esc(FULL[styleKey(r.region[0])])}), with a ${AN.streak.e} ${esc(AN.streak.n)} streak (${esc(FULL[styleKey(r.region[1])])}).</p>` : ''}
+      <div style="display:flex;justify-content:center;margin:6px 0 14px">${animalBadge(styleKey(r.region[0]),120)}</div><div class="styletag">You're ${esc(AN.a)} · <span class="rg">${r.region}</span></div>${AN.streak ? `<p style="margin-top:10px">Mostly ${esc(AN.n)} (${esc(FULL[styleKey(r.region[0])])}), with ${AN.streak.a.split(' ')[0]} ${AN.streak.e} ${esc(AN.streak.n)} streak (${esc(FULL[styleKey(r.region[1])])}).</p>` : ''}
       <p style="margin-top:14px">${esc(bordering)}</p>
       <p style="color:#495F72">Everyone is a blend of all four styles. No dot location is better than another.</p>
     </div><div>${mapSVG(r.dot)}</div></div>
@@ -894,7 +894,7 @@ function renderReport(){
   const bench=benchSheets(r,W,first);
   el.innerHTML=cover+intro+four+overview+story+shading+bench;
   $('#copy-sum').addEventListener('click',async()=>{
-    const txt=`${nm}: ${AN.n}${AN.streak ? ' with a ' + AN.streak.n + ' streak' : ''} (${r.region} style), ${Math.round(r.dot.r*100)}% out from the center. Net D ${r.sc.net.D}, i ${r.sc.net.i}, S ${r.sc.net.S}, C ${r.sc.net.C}. Priorities: ${pri.map(p=>p.n).join(', ')}.`;
+    const txt=`${nm}: ${AN.n}${AN.streak ? ' with ' + AN.streak.a + ' streak' : ''} (${r.region} style), ${Math.round(r.dot.r*100)}% out from the center. Net D ${r.sc.net.D}, i ${r.sc.net.i}, S ${r.sc.net.S}, C ${r.sc.net.C}. Priorities: ${pri.map(p=>p.n).join(', ')}.`;
     let ok=false; try{await navigator.clipboard.writeText(txt); ok=true}catch(e){}
     $('#copy-msg').textContent = ok?'Copied.':'Copy blocked here. Select this text instead: '+txt;
   });
@@ -1039,6 +1039,202 @@ if(location.hash==='#report') setTab('report');
     };
     status(); refresh(true);
     if (location.hash === '#report' && complete()) setTab('report');
+  }
+})();
+</script>
+<script>
+/* ---------- Team DiSC report (Dec 2026) ----------
+   disc.html?team=1  (optionally &loc=<location id>)
+   Pick a café, the leadership team, or hand-pick people; the report maps everyone's saved DiSC dot
+   (disc_profiles, latest per person) on one wheel, counts each animal, and explains what the mix means.
+   Read access follows disc_profiles RLS: LMs see their cafés, GMs and execs see everyone. */
+(function(){
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('team') !== '1') return;
+  const SB_URL = 'https://dwysvcprzvmhxrrnogqb.supabase.co';
+  const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR3eXN2Y3ByenZtaHhycm5vZ3FiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODMxMTAsImV4cCI6MjEwMDc1OTExMH0.KZXVYcdDa9lKo3YNXbUYnYGOWjS-ZFtlV4YeyzTs_h0';
+  const MGR = ['gm','location_manager','production_manager','bookkeeper','coo','ceo','cbo'];
+  const LEAD_ROLES = ['gm','location_manager','production_manager','coo','ceo','cbo'];
+  const ORDER = ['D','i','S','C'];
+  const COLOR = { D:'#D99A00', i:'#2F7A52', S:'#6F9CC4', C:'#284A70' };
+
+  const CULTURE = {
+    D:'This team leans Lion. Expect pace, decisiveness and a strong push for results. The risk is moving faster than people can follow, and running over quieter voices on the way.',
+    i:'This team leans Otter. Expect energy, ideas and a lot of warmth toward guests and each other. The risk is starting more than gets finished, and details that slip when the fun ones take over.',
+    S:'This team leans Golden Retriever. Expect loyalty, patience and a calm, steady shift. The risk is avoiding hard conversations, and resisting change even when it is overdue.',
+    C:'This team leans Beaver. Expect high standards, careful work and getting it right. The risk is slow decisions, and a critical edge that can make feedback feel cold.',
+    mix:'This team is well balanced. Every style has a real voice, which gives the team range. The work is making sure the styles understand each other instead of pulling in four directions.'
+  };
+  const GAP = {
+    D:'No strong Lion voice: decisions can stall and nobody pushes the pace. Name an owner and a deadline for every decision.',
+    i:'No strong Otter voice: energy and recognition can run thin. Celebrate wins on purpose and give someone the job of lifting the room.',
+    S:'No strong Golden Retriever voice: change can outrun people. Check in on how the team is feeling, and give notice before changes land.',
+    C:'No strong Beaver voice: details and quality checks can slip. Lean on checklists, audits and a clear standard someone owns.'
+  };
+  const WORK = {
+    D:['Lead with the bottom line','Give them ownership and a real challenge','Disagree directly and briefly; skip the long lead-in'],
+    i:['Talk ideas out loud with them','Recognize their work in front of others','Follow up in writing on the details'],
+    S:['Give notice before change and explain who it affects','Ask their view one-on-one','Be patient; trust builds over time'],
+    C:['Bring facts and give them time to think','Be precise about the standard and the why','Don’t rush them or overstate things']
+  };
+
+  const css = document.createElement('style');
+  css.textContent = `.cd-hide{display:none !important} .cd-banner{max-width:1180px;margin:14px auto 0;padding:10px 16px;border-radius:12px;background:#FBEFD2;border-left:4px solid #F2A900;color:#284A70;font-size:14px}
+    #tm-ctl{max-width:1180px;margin:16px auto 0;padding:16px 18px;background:#FBFAF7;border:1px solid #D6D2C4;border-radius:14px;display:grid;gap:12px}
+    #tm-ctl .row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+    #tm-ctl label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#4A5D73}
+    #tm-ctl select,#tm-ctl input[type=text]{font:inherit;font-size:15px;text-transform:none;letter-spacing:0;font-weight:400;padding:8px 10px;border:1px solid #D6D2C4;border-radius:10px;background:#fff;color:#284A70;min-width:220px}
+    #tm-people{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:2px 14px;max-height:260px;overflow:auto;border-top:1px solid #E4E0D5;padding-top:8px}
+    #tm-people label{flex-direction:row;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:400;font-size:14px;color:#284A70}
+    #tm-people .na{color:#9AA4AF}
+    .tm-note{font-size:13px;color:#4A5D73}
+    .tm-map{max-width:520px;margin:0 auto;width:100%}
+    .tm-legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 14px;font-size:13px}
+    .tm-legend div{display:flex;align-items:center;gap:8px}
+    .tm-legend b.ini{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;color:#fff;font-size:10.5px;flex:none}
+    .tm-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .tm-count{text-align:center;border:1px solid #E4E0D5;border-radius:14px;padding:14px 8px;background:#fff}
+    .tm-count .n{font-family:var(--sd-display);font-size:34px;line-height:1;margin-top:8px}
+    .tm-count .l{font-size:13px;font-weight:700}
+    .tm-count .who{font-size:12px;color:#4A5D73;margin-top:6px}
+    .tm-work{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    .tm-card{background:#fff;border:1px solid #E4E0D5;border-top:5px solid;border-radius:14px;padding:16px 18px;color:#284A70}
+    .tm-card ul{margin:10px 0 0;padding-left:18px} .tm-card li{margin:4px 0}
+    .tm-card h3.s{color:#284A70}
+    .tm-work .hd{display:flex;align-items:center;gap:12px}
+    @media (max-width:760px){.tm-counts{grid-template-columns:repeat(2,1fr)}.tm-work{grid-template-columns:1fr}}
+    @media print{#tm-ctl{display:none !important}}`;
+  document.head.appendChild(css);
+
+  // Team mode replaces the questionnaire.
+  document.querySelector('header .tabs')?.classList.add('cd-hide');
+  const wrap = document.querySelector('.wrap');
+  wrap.innerHTML = `<section id="view-report" class="report" role="region" aria-label="Team report"><div class="empty"><p>Loading…</p></div></section>`;
+  const h1 = document.querySelector('header.cdh h1'); if (h1) h1.innerHTML = '<span class="rg">DiSC</span> Team Report';
+  document.title = 'Team DiSC Report';
+  const s = document.createElement('script');
+  s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+  s.onload = () => start().catch(e => { wrap.innerHTML = `<div class="cd-banner">Something went wrong: ${esc(e.message || e)}</div>`; });
+  document.head.appendChild(s);
+
+  let D = { me:null, staff:[], locs:[], links:[], prof:{} };
+  const initials = n => n.split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  const keyOf = r => styleKey(r[0]);
+
+  async function start(){
+    const sb = window.supabase.createClient(SB_URL, SB_KEY);
+    const { data:{ session } } = await sb.auth.getSession();
+    if (!session) { location.href = '/?next=' + encodeURIComponent(location.pathname + location.search); return; }
+    const { data: me } = await sb.from('staff').select('id,name,role').eq('auth_user_id', session.user.id).maybeSingle();
+    if (!me || !MGR.includes(me.role)) { wrap.innerHTML = '<div class="cd-banner" style="margin:24px auto">Team DiSC reports are for LMs, GMs and leadership.</div>'; return; }
+    const back = document.querySelector('header .back'); if (back) { back.href = '/'; back.innerHTML = '&larr; Command Deck'; }
+    const [st, lo, li, pr] = await Promise.all([
+      sb.from('staff').select('id,name,role,job_title,is_active').neq('is_active', false).order('name'),
+      sb.from('locations').select('id,name').order('name'),
+      sb.from('staff_locations').select('staff_id,location_id'),
+      sb.from('disc_profiles').select('staff_id,region,dist,angle,taken_at').order('taken_at', { ascending:false }),
+    ]);
+    D.me = me; D.staff = st.data || []; D.links = li.data || [];
+    (pr.data || []).forEach(p => { if (!D.prof[p.staff_id]) D.prof[p.staff_id] = p; });
+    const myLocs = D.links.filter(l => l.staff_id === me.id).map(l => l.location_id);
+    D.locs = (lo.data || []).filter(l => me.role !== 'location_manager' || myLocs.includes(l.id));
+    controls(qs.get('loc') || (D.locs[0] && D.locs[0].id) || 'custom');
+  }
+
+  function membersFor(sel){
+    if (sel === 'leaders') return D.staff.filter(p => LEAD_ROLES.includes(p.role));
+    if (sel === 'custom') return [];
+    const ids = new Set(D.links.filter(l => l.location_id === sel).map(l => l.staff_id));
+    return D.staff.filter(p => ids.has(p.id));
+  }
+  function controls(sel){
+    const ctl = document.createElement('div'); ctl.id = 'tm-ctl';
+    ctl.innerHTML = `<div class="row"><label>Team<select id="tm-sel">${D.locs.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}${D.me.role === 'location_manager' ? '' : '<option value="leaders">Leadership team (LMs, GMs, execs)</option>'}<option value="custom">Pick people…</option></select></label>
+      <label>Report title<input type="text" id="tm-title"></label>
+      <button class="btn primary" id="tm-print" type="button">Print / save PDF</button></div>
+      <div class="tm-note" id="tm-note"></div><div id="tm-people"></div>`;
+    wrap.before(ctl);
+    const selEl = document.getElementById('tm-sel'); selEl.value = sel; if (!selEl.value) selEl.value = 'custom';
+    let picked = new Set();
+    const titleFor = v => v === 'leaders' ? 'Leadership Team' : v === 'custom' ? 'Selected Team' : (D.locs.find(l => l.id === v) || {}).name || 'Team';
+    const people = () => { const v = selEl.value; const pool = v === 'custom' ? D.staff : membersFor(v); return pool; };
+    function paintPeople(reset){
+      const pool = people();
+      if (reset) picked = new Set(pool.filter(p => D.prof[p.id] && selEl.value !== 'custom').map(p => p.id));
+      document.getElementById('tm-people').innerHTML = pool.map(p => `<label class="${D.prof[p.id] ? '' : 'na'}"><input type="checkbox" data-p="${p.id}" ${picked.has(p.id) ? 'checked' : ''} ${D.prof[p.id] ? '' : 'disabled'}> ${esc(p.name)}${D.prof[p.id] ? '' : ' · not taken'}</label>`).join('') || '<div class="tm-note">No one here yet.</div>';
+      const done = pool.filter(p => D.prof[p.id]).length;
+      document.getElementById('tm-note').textContent = `${done} of ${pool.length} ${selEl.value === 'custom' ? 'people' : 'on this team'} have taken DiSC. Untick anyone to leave them out.`;
+      build();
+    }
+    function build(){
+      const title = document.getElementById('tm-title').value || titleFor(selEl.value);
+      const pool = people();
+      const team = pool.filter(p => picked.has(p.id) && D.prof[p.id]).map(p => ({ ...p, d: D.prof[p.id] }));
+      const missing = selEl.value === 'custom' ? [] : pool.filter(p => !D.prof[p.id]);
+      report(title, team, missing);
+    }
+    selEl.onchange = () => { document.getElementById('tm-title').value = ''; history.replaceState(null, '', `?team=1&loc=${selEl.value}`); paintPeople(true); };
+    document.getElementById('tm-title').oninput = build;
+    document.getElementById('tm-people').onchange = e => { const id = e.target.dataset?.p; if (!id) return; e.target.checked ? picked.add(id) : picked.delete(id); build(); };
+    document.getElementById('tm-print').onclick = () => window.print();
+    paintPeople(true);
+  }
+
+  function teamMap(team){
+    let svg = mapSVG({ x:0, y:0, r:0, ang:15 }, { neutral:true, badgeOpacity:.2 });
+    const R = 150, used = [];
+    const dots = team.map(p => {
+      const a = (Number(p.d.angle) || 0) * Math.PI / 180, r = Math.min(.95, Number(p.d.dist) || 0);
+      let x = Math.sin(a) * r * R, y = -Math.cos(a) * r * R;
+      for (let t = 0; t < 8 && used.some(u => Math.hypot(u[0] - x, u[1] - y) < 17); t++) { x += 9 * Math.cos(t * 2.4); y += 9 * Math.sin(t * 2.4); }
+      used.push([x, y]);
+      const c = COLOR[keyOf(p.d.region)];
+      return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10.5" fill="${c}" stroke="#FBFAF7" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 3.4).toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff">${esc(initials(p.name))}</text></g>`;
+    }).join('');
+    return svg.replace(/<\/svg>$/, dots + '</svg>').replace('aria-label="DiSC map', 'aria-label="Team DiSC map');
+  }
+
+  function report(title, team, missing){
+    const el = document.getElementById('view-report');
+    pageNo = 0;
+    if (!team.length) { el.innerHTML = `<div class="empty"><p class="kicker">Team report</p><p>${missing.length ? 'No one picked here has taken DiSC yet.' : 'Pick at least one person who has taken DiSC.'} They take it in the Academy under Growth → My Academy Steps.</p></div>`; return; }
+    const date = new Date().toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' });
+    const W = title.toUpperCase();
+    const by = k => team.filter(p => keyOf(p.d.region) === k);
+    const counts = Object.fromEntries(ORDER.map(k => [k, by(k).length]));
+    const max = Math.max(...ORDER.map(k => counts[k]));
+    const top = ORDER.filter(k => counts[k] === max);
+    const balanced = team.length >= 4 && (max / team.length) <= 0.4;
+    const lead = balanced ? 'mix' : top[0];
+    const gaps = ORDER.filter(k => counts[k] === 0);
+    const topNames = top.map(k => 'the ' + ANIMAL[k].n).join(' and ');
+
+    const cover = sheet(`
+      <div style="display:flex;align-items:center;gap:16px"><span class="cvseal">${MARK(26,'#F0E7DA')}</span><div><div class="wm">Salt City Academy</div><div class="tag">Leadership · Craft · Customer Care</div></div></div>
+      <div style="align-self:center"><div class="eyebrow"><span class="rg">DiSC</span> team report</div><h1 class="ct">${esc(title)}</h1>
+        <div style="display:flex;gap:10px;margin-top:18px">${ORDER.filter(k => counts[k]).map(k => animalBadge(k, 64)).join('')}</div></div>
+      <div class="meta"><p class="who">${team.length} ${team.length === 1 ? 'person' : 'people'}</p><p style="margin:0 0 14px">${date}</p><p style="margin:0;font-size:13px">Built from each person's own DiSC self-assessment in the Salt City Academy.</p></div>`, { cls:'cover-sheet', cover:true });
+
+    const mapPage = sheet(`
+      <h2 class="t">Your team on the map</h2>
+      <p>Each dot is one person, placed where their DiSC answers landed and colored by their animal. Dots near the edge lean strongly into that style; dots near the center move easily between styles.</p>
+      <div class="tm-map">${teamMap(team)}</div>
+      <div class="tm-legend">${team.slice().sort((a, b) => ORDER.indexOf(keyOf(a.d.region)) - ORDER.indexOf(keyOf(b.d.region)) || a.name.localeCompare(b.name)).map(p => `<div><b class="ini" style="background:${COLOR[keyOf(p.d.region)]}">${esc(initials(p.name))}</b><span>${esc(p.name)} · ${esc(animalOf(p.d.region).full)} (${esc(p.d.region)})</span></div>`).join('')}</div>
+      ${missing.length ? `<p class="tm-note" style="margin-top:12px">Not taken yet: ${missing.map(p => esc(p.name)).join(', ')}.</p>` : ''}`, { who:W });
+
+    const makeup = sheet(`
+      <h2 class="t">Team makeup</h2>
+      <div class="tm-counts">${ORDER.map(k => `<div class="tm-count">${animalBadge(k, 64)}<div class="n" style="color:${COLOR[k]}">${counts[k]}</div><div class="l">${ANIMAL[k].n}</div><div class="who">${by(k).map(p => esc(p.name.split(' ')[0])).join(', ') || '—'}</div></div>`).join('')}</div>
+      <div class="box" style="margin-top:18px"><h3 class="s">${balanced ? 'A balanced team' : `Mostly ${esc(topNames)}`}</h3><p>${CULTURE[lead]}</p></div>
+      ${gaps.length ? `<div><h3 class="s">Blind spots</h3>${gaps.map(k => `<p style="display:flex;gap:12px;align-items:flex-start">${animalBadge(k, 40)}<span>${GAP[k]}</span></p>`).join('')}</div>` : `<p class="pnote">Every animal is on this team. Use that range: when a decision needs speed, lean on the Lions; buy-in, the Otters; steadiness, the Golden Retrievers; accuracy, the Beavers.</p>`}`, { who:W });
+
+    const work = sheet(`
+      <h2 class="t">Working together</h2>
+      <p>How to get the best from each style on this team. Everyone is a blend; start here, then adjust to the person.</p>
+      <div class="tm-work">${ORDER.map(k => `<div class="tm-card" style="border-top-color:${COLOR[k]}"><div class="hd">${animalBadge(k, 48)}<div><h3 class="s" style="margin:0">Working with ${ANIMAL[k].n}s</h3><div class="tm-note">${by(k).map(p => esc(p.name)).join(', ') || 'No one on this team'}</div></div></div><ul>${WORK[k].map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join('')}</div>`, { who:W });
+
+    el.hidden = false;
+    el.innerHTML = cover + mapPage + makeup + work;
   }
 })();
 </script>
