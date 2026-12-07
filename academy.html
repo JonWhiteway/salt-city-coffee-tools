@@ -734,7 +734,9 @@ async function renderEmployeeView(){
   ]);
   const gm360Score = currentProfile.role === 'gm'
     ? (await sb.rpc('gm360_scorecard', { p_staff: me })).data : null;
-  empData = { disc: (discRows || [])[0] || null, quizAttempts: quizAttempts || [], quizTests: quizTests || [], training: trTrack ? { track: trTrack, days: trDays } : null, gm360Score, l360s:l360s || [], status:status || [], coaching:coaching || [], hoursLog:hoursLog || [], points:points || [], pips:pips || [], checkins:checkins || [], content:content || [],
+  // Free monthly bag of coffee (coffee-bags.sql). Quietly absent until that SQL has been run.
+  let bag = null; try { const r = await sb.rpc('coffee_bag_status', { p_staff: me }); bag = r.error ? null : r.data; } catch (e) {}
+  empData = { bag, disc: (discRows || [])[0] || null, quizAttempts: quizAttempts || [], quizTests: quizTests || [], training: trTrack ? { track: trTrack, days: trDays } : null, gm360Score, l360s:l360s || [], status:status || [], coaching:coaching || [], hoursLog:hoursLog || [], points:points || [], pips:pips || [], checkins:checkins || [], content:content || [],
               names:Object.fromEntries((managers || []).map(m => [m.id, m.name])) };
 
   el.innerHTML = `
@@ -865,6 +867,7 @@ function empOverview(){
   }).join('') + gm360ScoreCard(empData.gm360Score);
   return `
     ${acProgCard()}
+    ${coffeeBagCard()}
     ${academyStepsNudge()}
     ${shptOverviewCard()}
     ${supvOverviewCard()}
@@ -1017,6 +1020,66 @@ function academyStepsNudge(){
       <div class="emp-note">Take ${list}.</div></div>
     <button class="emp-btn" onclick="empSwitch('growth')">See my steps →</button>
   </div>`;
+}
+
+
+/* ---------------- Free monthly bag of coffee ---------------- */
+const BAG_GRINDS = [['whole_bean','Whole bean'],['drip','Ground for drip'],['pour_over','Ground for pour-over'],['espresso','Ground for espresso'],['french_press','Ground for French press'],['cold_brew','Ground for cold brew']];
+const bagMonth = b => new Date(b.month + 'T12:00:00').toLocaleDateString([], { month:'long' });
+const bagDeadline = b => new Date(b.deadline).toLocaleString([], { weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+function coffeeBagCard(){
+  const b = empData.bag; if (!b) return '';
+  const ro = window.__viewAs, mon = bagMonth(b);
+  if (!b.eligible) {
+    return `<div class="card l360-card" style="border-left-color:var(--sage, #6F9CC4);"><div><div class="emp-label">Free bag of coffee</div>
+      <div class="emp-note">After your probationary period you get one free 12 oz bag a month. Yours starts ${b.eligible_on ? eFmt(b.eligible_on) : 'soon'}.</div></div></div>`;
+  }
+  const r = b.request;
+  if (r) {
+    const g = (BAG_GRINDS.find(x => x[0] === r.grind) || [,''])[1];
+    return `<div class="card l360-card" style="border-left-color:var(--good, #2F7A52);"><div><div class="emp-label" style="color:var(--good, #2F7A52);">Your ${mon} bag ✓</div>
+      <div class="l360-title">${escapeHtml(r.item)}</div>
+      <div class="emp-note">${escapeHtml(g)} · ${r.status === 'added' ? `On ${escapeHtml(b.location || 'your café')}'s order for ${eFmt(r.order_monday)}` : `Goes on ${escapeHtml(b.location || 'your café')}'s Monday order for ${eFmt(r.order_monday)}. You can change it until ${bagDeadline(b)}.`}</div></div>
+      ${!ro && r.status === 'requested' ? `<div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="emp-btn ghost" onclick="coffeeBagOpen()">Change</button><button class="emp-btn ghost" onclick="coffeeBagCancel()">Cancel</button></div>` : ''}</div>`;
+  }
+  return `<div class="card l360-card" style="border-left-color:#F2A900; background:#FFF9EA;"><div><div class="emp-label" style="color:#8A5D00;">New month · free bag of coffee</div>
+      <div class="l360-title">Pick your ${mon} bag</div>
+      <div class="emp-note">One free 12 oz bag a month. Order by ${bagDeadline(b)} and it comes on ${escapeHtml(b.location || 'your café')}'s Monday order.</div></div>
+      ${ro ? '' : `<button class="emp-btn" onclick="coffeeBagOpen()">Order my free bag →</button>`}</div>`;
+}
+function coffeeBagOpen(){
+  const b = empData.bag; if (!b) return;
+  const cur = b.request || {};
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(20,38,59,.45);z-index:400;display:flex;align-items:center;justify-content:center;padding:16px;';
+  ov.innerHTML = `<div class="card" style="max-width:460px;width:100%;padding:20px 22px;border-top:4px solid #F2A900;">
+    <h2 style="margin:0 0 4px;">Your free ${bagMonth(b)} bag</h2>
+    <div class="emp-note" style="margin-bottom:12px;">Goes on ${escapeHtml(b.location || 'your café')}'s order for ${eFmt(b.next_monday)}. Deadline ${bagDeadline(b)}.</div>
+    <label style="display:block;font-weight:600;font-size:13px;margin-bottom:4px;">Coffee</label>
+    <select id="bag-item" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line, #DCD7CA);margin-bottom:12px;font:inherit;">
+      ${(b.options || []).map(o => `<option value="${o.id}" ${o.id === cur.item_id ? 'selected' : ''}>${escapeHtml(o.name.replace(/ - 12oz Bag$/, ''))}</option>`).join('')}
+    </select>
+    <label style="display:block;font-weight:600;font-size:13px;margin-bottom:4px;">Grind</label>
+    <select id="bag-grind" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line, #DCD7CA);margin-bottom:14px;font:inherit;">
+      ${BAG_GRINDS.map(([k, l]) => `<option value="${k}" ${k === (cur.grind || 'whole_bean') ? 'selected' : ''}>${l}</option>`).join('')}
+    </select>
+    <div id="bag-err" style="color:var(--bad, #B23A2E);font-size:13px;min-height:18px;"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;"><button class="emp-btn ghost" id="bag-x">Cancel</button><button class="emp-btn" id="bag-go">${cur.id ? 'Save' : 'Order it'}</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+  ov.querySelector('#bag-x').onclick = () => ov.remove();
+  ov.querySelector('#bag-go').onclick = async () => {
+    const btn = ov.querySelector('#bag-go'); btn.disabled = true;
+    const { data, error } = await sb.rpc('coffee_bag_request', { p_item: ov.querySelector('#bag-item').value, p_grind: ov.querySelector('#bag-grind').value, p_staff: currentProfile.id });
+    if (error) { btn.disabled = false; ov.querySelector('#bag-err').textContent = error.message; return; }
+    empData.bag = data; ov.remove(); renderEmployeeView();
+  };
+}
+async function coffeeBagCancel(){
+  if (!confirm('Cancel this month\'s bag? You can order again any time this month.')) return;
+  const { data, error } = await sb.rpc('coffee_bag_cancel', { p_staff: currentProfile.id });
+  if (error) { alert(error.message); return; }
+  empData.bag = data; renderEmployeeView();
 }
 
 /* ---------------- Barista Beginner: first 90 days ---------------- */

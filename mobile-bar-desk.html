@@ -208,6 +208,7 @@ html.embed.nolist .layout > div:first-child{display:none !important}
       <button type="button" data-tab="clients" aria-pressed="false">Clients</button>
       <button type="button" data-tab="pricing" aria-pressed="false">Pricing &amp; emails</button>
       <span class="who" id="who"></span>
+      <button type="button" class="primary" id="mb_create" hidden style="margin-left:8px">+ Create event</button>
     </div>
   </header>
 </div>
@@ -247,7 +248,7 @@ sb.auth.getSession().then(function (r) {
   return sb.from("staff").select("id,name,role").eq("auth_user_id", sess.user.id).maybeSingle().then(function (s) {
     S.me = s.data;
     if (!S.me || ["coo", "ceo", "cbo"].indexOf(S.me.role) < 0) { $("#app").innerHTML = '<div class="msg warn">The Mobile Bar desk is for the CBO, COO and CEO. Event leads use the event link Maria shares with them.</div>'; return; }
-    $("#who").textContent = S.me.name;
+    $("#who").textContent = S.me.name; $("#mb_create").hidden = false;
     return loadRef().then(function () { var id = new URLSearchParams(location.search).get("id"); return loadEvents(id); });
   });
 }).catch(fail);
@@ -753,6 +754,53 @@ function clientDetail(id) {
     $$("[data-ev]").forEach(function (a) { a.addEventListener("click", function (e) { e.preventDefault(); S.cur = a.dataset.ev; S.tab = "events"; S.filter = "all"; $$(".tabs button[data-tab]").forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.tab === "events")); }); renderEvents(); }); });
   }).catch(fail);
 }
+
+
+// ---- "+ Create event": any client, new or returning (rpc mb_create_event) ----
+var CE_TYPES = ["Wedding", "Corporate/Workplace", "Party", "Festival/Fair/Market", "University", "Nonprofit", "Other"];
+function createEventForm() {
+  var ov = document.createElement("div");
+  ov.id = "ce_ov";
+  ov.style.cssText = "position:fixed;inset:0;background:rgba(20,38,59,.45);z-index:500;display:flex;align-items:flex-start;justify-content:center;padding:24px 16px;overflow:auto;";
+  ov.innerHTML = '<div class="card" style="max-width:760px;width:100%;border-top:4px solid #F2A900;margin:0">' +
+    '<h2 style="margin:0 0 4px">Create an event</h2><p class="muted" style="margin:0 0 12px">For bookings that came in by phone, email, in person or the old form. A returning client is matched by email; a draft quote is built from the pricing rules.</p>' +
+    '<div class="row2"><div class="field"><label>Company / organization</label><input id="ce_company" placeholder="Blank for a personal event"></div><div class="field"><label>Point of contact</label><input id="ce_name"></div></div>' +
+    '<div class="row2"><div class="field"><label>Email</label><input id="ce_email" type="email"></div><div class="field"><label>Phone</label><input id="ce_phone" type="tel"></div></div>' +
+    '<div class="row3"><div class="field"><label>Event date</label><input type="date" id="ce_date"></div><div class="field"><label>Service starts</label><input type="time" id="ce_start"></div><div class="field"><label>Service ends</label><input type="time" id="ce_end"></div></div>' +
+    '<div class="row2"><div class="field"><label>Venue name</label><input id="ce_venue" placeholder="e.g. Hotel Syracuse ballroom"></div><div class="field"><label>Venue street address</label><input id="ce_addr" placeholder="Used for travel distance"></div></div>' +
+    '<div class="row3"><div class="field"><label>Event type</label><select id="ce_type">' + CE_TYPES.map(function (t) { return "<option>" + t + "</option>"; }).join("") + '</select><input id="ce_other" placeholder="What kind of event?" style="margin-top:4px" hidden></div>' +
+    '<div class="field"><label>Guests</label><input id="ce_head" placeholder="e.g. 120"></div>' +
+    '<div class="field"><label>Status</label><select id="ce_status"><option value="new">New request</option><option value="contacted">Contacted</option><option value="quoted">Quoted</option><option value="booked">Booked (creates the event + checklist)</option></select></div></div>' +
+    '<div class="row3"><div class="field"><label>Drinks / menu asked for</label><input id="ce_menu" placeholder="Lattes, cold brew, hot cocoa…"></div><div class="field"><label>Agreed price (optional)</label><input id="ce_quote" type="number" step="0.01" min="0" placeholder="Leave blank to use the draft quote"></div><div class="field"><label>How they found us</label><input id="ce_heard" placeholder="Referral, Google, the old form…"></div></div>' +
+    '<div class="field"><label>Notes</label><textarea id="ce_notes" placeholder="Setup, power, parking, dietary needs, anything special"></textarea></div>' +
+    '<div class="actions"><button class="primary" id="ce_save">Create event &amp; draft quote</button><button class="secondary" id="ce_cancel">Cancel</button></div></div>';
+  document.body.appendChild(ov);
+  var close = function () { ov.remove(); };
+  ov.addEventListener("click", function (e) { if (e.target === ov) close(); });
+  $("#ce_cancel").addEventListener("click", close);
+  $("#ce_type").addEventListener("change", function () { $("#ce_other").hidden = this.value !== "Other"; });
+  $("#ce_company").focus();
+  $("#ce_save").addEventListener("click", function () {
+    var btn = this;
+    if (!$("#ce_date").value) { toast("Pick an event date", "err"); return; }
+    if (!$("#ce_name").value.trim() && !$("#ce_company").value.trim()) { toast("Add a point of contact or a company", "err"); return; }
+    var type = $("#ce_type").value === "Other" ? ($("#ce_other").value.trim() || "Other") : $("#ce_type").value;
+    var p = { company: $("#ce_company").value, name: $("#ce_name").value, email: $("#ce_email").value, phone: $("#ce_phone").value,
+      event_date: $("#ce_date").value, start_time: $("#ce_start").value, end_time: $("#ce_end").value, venue: $("#ce_venue").value,
+      venue_address: $("#ce_addr").value || $("#ce_venue").value, event_type: type, headcount: $("#ce_head").value, status: $("#ce_status").value,
+      menu_item: $("#ce_menu").value, quote_amount: $("#ce_quote").value, heard_about: $("#ce_heard").value, notes: $("#ce_notes").value };
+    btn.disabled = true; btn.textContent = "Creating…";
+    sb.rpc("mb_create_event", { p: p }).then(must).then(function (id) {
+      close(); toast("Event created with a draft quote");
+      S.tab = "events"; S.filter = "all"; $$(".tabs button[data-tab]").forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.tab === "events")); });
+      return loadEvents(id);
+    }).catch(function (e) {
+      btn.disabled = false; btn.textContent = "Create event & draft quote";
+      fail(/mb_create_event/.test(e.message || "") ? new Error("Run mobile-bar-create-event.sql in Supabase first.") : e);
+    });
+  });
+}
+$("#mb_create").addEventListener("click", createEventForm);
 
 // ---- Add an event for an existing client (rpc mb_add_event) ----
 var EV_TYPES = ["Wedding", "Corporate/Workplace", "Party", "Festival/Fair/Market", "Other"];

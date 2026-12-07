@@ -1,0 +1,215 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>The Road to 10 Years · Salt City</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Palette: Salt City brand Pantones — 2955C blue, 7527C oat, 145C orange, 7699C light blue, 558C teal, 130C yellow. */
+/* Layout: one long scroll — countdown hero, a 12-month "road to 10" arc, filters, then month blocks with dated rows. */
+:root{
+  --bg:#F6F4EF; --surface:#FFFFFF; --ink:#14263B; --muted:#5E6670; --line:#D6D2C4;
+  --blue:#284A70; --blue-soft:#E4E9EF;
+  --crema:#CF7F00; --crema-soft:#FBEBD3; --t-tentpole-ink:#9A5E00;
+  --t-feature:#284A70; --t-store:#9ABEAA; --t-series:#F2A900; --t-drop:#34657F; --t-prep:#A9A497;
+  --t-feature-bg:#E4E9EF; --t-store-bg:#E3EFE8; --t-series-bg:#FDF1CF; --t-drop-bg:#DDE8EE; --t-prep-bg:#EEEBE3;
+  --t-feature-ink:#284A70; --t-store-ink:#3F6E57; --t-series-ink:#7A5600; --t-drop-ink:#34657F; --t-prep-ink:#5E5A50;
+  --display:"Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --body:"IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0F1B2A; --surface:#172638; --ink:#EDEBE5; --muted:#A3ABB5; --line:#2B3B50;
+  --blue:#8FB0D6; --blue-soft:#1D3048; --crema:#E8A33A; --crema-soft:#33250F; --t-tentpole-ink:#F0B455;
+  --t-feature:#8FB0D6; --t-store:#9ABEAA; --t-series:#F2A900; --t-drop:#6FA3BF; --t-prep:#8C887D;
+  --t-feature-bg:#1D3048; --t-store-bg:#1B3029; --t-series-bg:#33290B; --t-drop-bg:#18303D; --t-prep-bg:#252B33;
+  --t-feature-ink:#A9C4E3; --t-store-ink:#B4D3C2; --t-series-ink:#F7C64A; --t-drop-ink:#8DBBD3; --t-prep-ink:#C4C0B5;
+  color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0F1B2A; --surface:#172638; --ink:#EDEBE5; --muted:#A3ABB5; --line:#2B3B50;
+  --blue:#8FB0D6; --blue-soft:#1D3048; --crema:#E8A33A; --crema-soft:#33250F; --t-tentpole-ink:#F0B455;
+  --t-feature:#8FB0D6; --t-store:#9ABEAA; --t-series:#F2A900; --t-drop:#6FA3BF; --t-prep:#8C887D;
+  --t-feature-bg:#1D3048; --t-store-bg:#1B3029; --t-series-bg:#33290B; --t-drop-bg:#18303D; --t-prep-bg:#252B33;
+  --t-feature-ink:#A9C4E3; --t-store-ink:#B4D3C2; --t-series-ink:#F7C64A; --t-drop-ink:#8DBBD3; --t-prep-ink:#C4C0B5;
+  color-scheme:dark;}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+.wrap{max-width:1080px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:28px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.hero{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end}
+.hero h1{font-size:clamp(30px,5vw,48px);font-weight:800;color:var(--blue);line-height:1.05}
+.hero p{margin:10px 0 0;max-width:62ch;color:var(--muted)}
+.count{background:var(--blue);color:var(--surface);border-radius:14px;padding:16px 20px;text-align:center;min-width:170px}
+.count b{display:block;font-family:var(--display);font-size:46px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.count span{font-size:13px;opacity:.9}
+@media (max-width:640px){.hero{grid-template-columns:1fr}.count{justify-self:start}}
+
+/* Road to 10 */
+.arc{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 18px 12px}
+.arc-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.arc-head h2{font-size:20px}
+.arc-scroll{overflow-x:auto}
+.arc svg{display:block;min-width:760px;width:100%;height:auto}
+.arc text{font-family:var(--body);fill:var(--muted)}
+.arc .mlabel{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.arc .theme{font-size:11.5px;fill:var(--ink)}
+
+/* Cadence summary */
+.cadence{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cad{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+.cad b{font-family:var(--display);font-size:24px;color:var(--blue);display:block;line-height:1.1}
+.cad span{font-size:13px;color:var(--muted)}
+@media (max-width:760px){.cadence{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Filters */
+.filters{display:flex;flex-direction:column;gap:10px;position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:10px;border-bottom:1px solid var(--line)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.frow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.frow .lbl{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);width:56px}
+.chip{font:500 13px var(--body);border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:4px 11px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:var(--surface)}
+.chip:focus-visible{outline:2px solid var(--crema);outline-offset:2px}
+
+/* Months */
+.month{display:flex;flex-direction:column;gap:10px}
+.mhead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:baseline;border-bottom:2px solid var(--blue);padding-bottom:8px}
+.mhead h2{font-size:26px;font-weight:700}
+.mhead .story{grid-column:1/-1;color:var(--muted);max-width:75ch}
+.mhead .story b{color:var(--ink);font-weight:600}
+.mhead .phase{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--t-tentpole-ink)}
+.chan{font-size:13px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.chan b{color:var(--ink);font-weight:600}
+.rows{display:flex;flex-direction:column;gap:6px}
+.row{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--tc);border-radius:10px;padding:10px 14px}
+.row.tentpole{background:var(--crema-soft);border-color:var(--crema);border-left-width:6px}
+.row.anniv{background:linear-gradient(90deg,var(--crema-soft),var(--surface));}
+.date{font-family:var(--mono);font-size:12.5px;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.35}
+.date small{display:block;color:var(--muted);font-size:11px}
+.ttl{font-weight:600;font-size:15px}
+.desc{color:var(--muted);font-size:13.5px;margin-top:2px;max-width:80ch}
+.meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.tag{font-size:11.5px;border-radius:6px;padding:1px 7px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.tag.tier{border:none;background:var(--tbg);color:var(--tt);font-weight:600}
+.tag.store{color:var(--ink)}
+.tag.funnel{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em}
+@media (max-width:560px){.row{grid-template-columns:1fr;gap:4px}}
+.empty{color:var(--muted);font-size:13px;padding:6px 2px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
+body.embed .wrap{padding-top:6px}
+body.embed .filters{top:0}
+</style>
+<script>if(new URLSearchParams(location.search).has('embed')) document.addEventListener('DOMContentLoaded',()=>document.body.classList.add('embed'));</script>
+
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <div class="eyebrow">Salt City Coffee · Nov 2026 – Oct 2027</div>
+      <h1>The Road to 10 Years</h1>
+      <p>Twelve months of promotions, launches and store plays, timed to the production/menu calendar and building toward the 10-year anniversary on Saturday, March 27, 2027.</p>
+    </div>
+    <div class="count" aria-live="polite"><b id="days">—</b><span>days to 10 years</span></div>
+  </header>
+
+  <section class="arc" aria-label="Year at a glance">
+    <div class="arc-head"><h2>Year at a glance</h2><span class="eyebrow">Marketing intensity by month</span></div>
+    <div class="arc-scroll"><svg id="arcsvg" viewBox="0 0 960 190" role="img" aria-label="Marketing intensity rises from November to a peak at the March anniversary, then holds steady with peaks at each seasonal launch."></svg></div>
+  </section>
+
+  <section class="cadence" aria-label="Cadence">
+    <div class="cad"><b>8</b><span>company-wide tentpoles: 4 menu launches, holiday, NYE, 10 years, back to campus</span></div>
+    <div class="cad"><b>12</b><span>monthly features, one each month, company-wide</span></div>
+    <div class="cad"><b>~1 / store / mo</b><span>store plays (2–4 a month at the Market)</span></div>
+    <div class="cad"><b>≤1 discount / mo</b><span>prefer Double Stars, upgrades and tastings</span></div>
+  </section>
+
+  <div class="legend" id="legend"></div>
+
+  <nav class="filters" aria-label="Filters">
+    <div class="frow" id="fstore"><span class="lbl">Store</span></div>
+    <div class="frow" id="ftier"><span class="lbl">Type</span></div>
+  </nav>
+
+  <main id="months" style="display:flex;flex-direction:column;gap:34px"></main>
+
+  <footer>Production cues come from the Production/Menu Calendar (Main Calendar and Clay Seasonal tabs). Dates marked “confirm” depend on a menu launch day, school calendar or city event that still needs to be confirmed. Week numbers follow the production calendar: Week 1 = days 1–7 of the month.</footer>
+</div>
+
+<script src="marketing-data.js"></script>
+<script>
+const {STORES,TIERS,MONTHS,E}=window.ROAD10;
+// --- countdown ---
+(function(){
+  const t=new Date(2027,2,27); const n=new Date(); n.setHours(0,0,0,0);
+  const d=Math.round((t-n)/86400000);
+  document.getElementById("days").textContent=d>0?d:(d===0?"Today":"10 yrs");
+})();
+
+// --- arc ---
+(function(){
+  const svg=document.getElementById("arcsvg"); const ns="http://www.w3.org/2000/svg";
+  const W=960,H=190,L=48,R=40,T=30,B=48, n=MONTHS.length, step=(W-L-R)/(n-1);
+  const y=v=>T+(H-T-B)*(1-v/10);
+  const pts=MONTHS.map((m,i)=>[L+i*step,y(m.lvl)]);
+  const mk=(tag,attrs)=>{const e=document.createElementNS(ns,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);svg.appendChild(e);return e};
+  [0,5,10].forEach(v=>mk("line",{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:"var(--line)","stroke-width":1}));
+  // smooth path
+  let d=`M${pts[0][0]},${pts[0][1]}`;
+  for(let i=1;i<n;i++){const [x0,y0]=pts[i-1],[x1,y1]=pts[i],cx=(x0+x1)/2;d+=` C${cx},${y0} ${cx},${y1} ${x1},${y1}`}
+  mk("path",{d:d+` L${pts[n-1][0]},${y(0)} L${pts[0][0]},${y(0)} Z`,fill:"var(--blue-soft)",stroke:"none"});
+  mk("path",{d,fill:"none",stroke:"var(--blue)","stroke-width":2.5});
+  MONTHS.forEach((m,i)=>{
+    const [x,yy]=pts[i]; const peak=m.lvl===10;
+    mk("circle",{cx:x,cy:yy,r:peak?8:4,fill:peak?"var(--crema)":"var(--surface)",stroke:peak?"var(--crema)":"var(--blue)","stroke-width":2});
+    const t1=mk("text",{x,y:H-B+20,"text-anchor":"middle",class:"mlabel"}); t1.textContent=m.name.slice(0,3).toUpperCase()+" ’"+m.name.slice(-2);
+    if(peak){const t3=mk("text",{x,y:yy-14,"text-anchor":"middle","font-weight":"700","font-size":"13"});t3.setAttribute("style","fill:var(--t-tentpole-ink);font-family:var(--display)");t3.textContent="10 YEARS · MAR 27"}
+  });
+  const ph=[["Foundation",0,1],["Build-up: 10 Weeks to 10",2,3],["Afterglow + steady rhythm",5,11]];
+  ph.forEach(([l,a,b])=>{const x=(pts[a][0]+pts[b][0])/2;const t=mk("text",{x,y:H-6,"text-anchor":"middle","font-size":"11"});t.setAttribute("style","fill:var(--muted);font-family:var(--mono);letter-spacing:.06em");t.textContent=l.toUpperCase()});
+})();
+
+// --- legend + filters ---
+const state={store:"ALL_VIEW",tiers:new Set(Object.keys(TIERS))};
+(function(){
+  const lg=document.getElementById("legend");
+  lg.innerHTML=Object.entries(TIERS).map(([k,v])=>`<span><i style="background:var(${v.c})"></i>${v.n}</span>`).join("");
+  const fs=document.getElementById("fstore");
+  const opts=[["ALL_VIEW","Everything"],...Object.entries(STORES).filter(([k])=>k!=="ALL")];
+  opts.forEach(([k,v])=>{const b=document.createElement("button");b.className="chip";b.id="s-"+k;b.textContent=v;b.setAttribute("aria-pressed",k===state.store);b.onclick=()=>{state.store=k;fs.querySelectorAll(".chip").forEach(c=>c.setAttribute("aria-pressed",c===b));render()};fs.appendChild(b)});
+  const ft=document.getElementById("ftier");
+  Object.entries(TIERS).forEach(([k,v])=>{const b=document.createElement("button");b.className="chip";b.id="t-"+k;b.textContent=v.n;b.setAttribute("aria-pressed","true");b.onclick=()=>{state.tiers.has(k)?state.tiers.delete(k):state.tiers.add(k);b.setAttribute("aria-pressed",state.tiers.has(k));render()};ft.appendChild(b)});
+})();
+
+const fmt=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const short=dt=>dt.toLocaleDateString("en-US",{month:"short",day:"numeric"});
+const dow=dt=>dt.toLocaleDateString("en-US",{weekday:"short"});
+function render(){
+  const root=document.getElementById("months"); root.innerHTML="";
+  MONTHS.forEach(m=>{
+    let items=E.filter(e=>e.d.slice(0,7)===m.k && state.tiers.has(e.t));
+    if(state.store!=="ALL_VIEW") items=items.filter(e=>e.s.includes(state.store)||e.s.includes("ALL"));
+    items.sort((a,b)=>a.d.localeCompare(b.d)||(a.t==="tentpole"?-1:1));
+    const sec=document.createElement("section");sec.className="month";
+    sec.innerHTML=`<div class="mhead"><h2>${m.name}</h2><span class="phase">${m.phase}</span><div class="story">${m.story}</div></div>
+      <div class="chan">${m.chan}</div>
+      <div class="rows">${items.length?items.map(row).join(""):'<div class="empty">Nothing in this view for this month.</div>'}</div>`;
+    root.appendChild(sec);
+  });
+}
+function row(e){
+  const t=TIERS[e.t]; const a=fmt(e.d); const b=e.e?fmt(e.e):null;
+  const date=b?`${short(a)}–<br>${short(b)}`:`${short(a)}<small>${dow(a)}</small>`;
+  const stores=e.s.map(s=>`<span class="tag store">${STORES[s]}</span>`).join("");
+  const ch=(e.ch||[]).map(c=>`<span class="tag">${c}</span>`).join("");
+  const fn=e.f?`<span class="tag funnel">${e.f} funnel</span>`:"";
+  return `<article class="row ${e.t==='tentpole'?'tentpole':''} ${e.anniv?'anniv':''}" style="--tc:var(${t.c});--tbg:var(${t.b});--tt:var(${t.i})">
+    <div class="date">${date}</div>
+    <div><div class="ttl">${e.title}</div><div class="desc">${e.desc}</div>
+    <div class="meta"><span class="tag tier">${t.n}</span>${stores}${fn}${ch}</div></div></article>`;
+}
+render();
+</script>
+
+</body></html>
