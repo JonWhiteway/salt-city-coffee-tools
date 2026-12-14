@@ -1705,6 +1705,7 @@ body::before{display:none !important;}
       <div class="nav-group-label">Events</div>
       <ul class="nav-list">
         <li><button class="nav-item lm-nav" data-lmview="events"><span class="nav-dot"></span>Store Events</button></li>
+        <li class="mk-nav mk-nav-lm" style="display:none;"><a class="nav-item nav-link" href="market-events-desk.html" title="Buyouts, reserved tables, coffee catering and classes at the Market"><span class="nav-dot"></span>Market Events <span class="nav-ext">↗</span><span class="mk-new-badge mb-nav-badge" hidden title="New requests"></span></a></li>
       </ul>
     </div>
     <div class="coo-nav-group">
@@ -1713,6 +1714,7 @@ body::before{display:none !important;}
       <li><button class="nav-item active" data-section="overview"><span class="nav-dot"></span>Overview</button></li>
       <li><button class="nav-item" data-section="sales"><span class="nav-dot"></span>Sales &amp; Labor</button></li>
       <li class="mb-nav" style="display:none;"><button class="nav-item" data-section="mobilebar"><span class="nav-dot"></span>Mobile Bar Desk</button></li>
+      <li class="mk-nav" style="display:none;"><a class="nav-item nav-link" href="market-events-desk.html" title="Buyouts, reserved tables, coffee catering and classes at the Market"><span class="nav-dot"></span>Market Events <span class="nav-ext">↗</span><span class="mk-new-badge mb-nav-badge" hidden title="New requests"></span></a></li>
       <li class="sa-nav" style="display:none;"><a class="nav-item nav-link" href="staff-admin.html" title="PINs, location assignments, roles, and who no longer works here"><span class="nav-dot"></span>Staff &amp; Locations <span class="nav-ext">↗</span></a></li>
       <li class="hiring-nav-group" style="display:none;"><a class="nav-item nav-link" href="hiring.html" title="Applicants from saltcitycoffee.com/pages/careers"><span class="nav-dot"></span>Hiring<span class="hiring-new-badge mb-nav-badge" hidden title="New applicants"></span></a></li>
     </ul>
@@ -5560,6 +5562,14 @@ async function initApp(){
   // Performance group: execs see everything; GMs see only Leadership 360s (they start 360s for their LMs).
   $$(".exec-nav-group").forEach(el => el.hidden = !(EXEC_ROLES.includes(myStaff.role) || myStaff.role === "gm"));
   $$(".mb-nav").forEach(el => el.style.display = EXEC_ROLES.includes(myStaff.role) ? "" : "none");
+  // Market Events desk: the Market's managers and execs (same rule as mk_can_edit() in the database). Execs see it under Company.
+  sb.rpc("mk_can_edit").then(({ data }) => {
+    const ok = data === true, exec = EXEC_ROLES.includes(myStaff.role);
+    $$(".mk-nav").forEach(el => el.style.display = ok && (el.classList.contains("mk-nav-lm") ? !exec : exec) ? "" : "none");
+    if(ok) sb.from("market_event_inquiries").select("id", { count: "exact", head: true }).eq("status", "new").then(({ count }) => {
+      $$(".mk-new-badge").forEach(b => { b.hidden = !count; b.textContent = count || ""; });
+    });
+  }).catch(() => {});
   // Staff Admin (PINs, locations, roles) is COO / Production Manager only.
   $$(".sa-nav").forEach(el => el.style.display = myStaff.role === "coo" ? "" : "none");
   $$(".sa-nav-pm").forEach(el => el.style.display = myStaff.role === "production_manager" ? "" : "none");
